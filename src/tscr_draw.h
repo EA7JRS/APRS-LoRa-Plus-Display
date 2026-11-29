@@ -97,6 +97,11 @@ struct Ctx {
     KeyInfo key;                              // manipulador de la pantalla (pagina MORSE)
     std::string satUpd;                       // archivo de satelites por la WiFi de la pantalla (src/satupd.*): lo que pasa
     int satUpdPhase = 0;                      // satupd::Phase
+    // camara de la 3.5-C (src/camera.*): la ultima foto, su numero y lo que pasa con ella
+    bool camOk = false;
+    const std::vector<uint8_t>* camJpeg = nullptr;
+    uint32_t camRev = 0;
+    std::string camText;
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);

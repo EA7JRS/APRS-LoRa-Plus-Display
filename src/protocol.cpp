@@ -413,10 +413,12 @@ bool applyEvent(Model& m, const char* text) {
         m.lastError = S(d["c"]) + ": " + S(d["msg"]);
         m.errSeq++;
         if (m.lastErrorCmd == "satdata") { m.satDataErr++; m.satDataErrMsg = S(d["msg"]); }
+        if (m.lastErrorCmd == "ssdvimg") { m.ssdvImgErr++; m.ssdvImgErrMsg = S(d["msg"]); }
     } else if (!strcmp(e, "ok")) {
         m.lastOk = S(d["c"]);
         m.okSeq++;
         if (m.lastOk == "satdata") m.satDataOk++;
+        if (m.lastOk == "ssdvimg") m.ssdvImgOk++;
     } else {
         known = false;
     }

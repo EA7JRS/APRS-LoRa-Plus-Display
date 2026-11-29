@@ -113,6 +113,25 @@ Fuente: wiki de Waveshare (docs.waveshare.com/ESP32-S3-Touch-LCD-1.69) y ejemplo
 
 Sin verificar en la placa: el nivel de SYS_EN (la wiki solo dice que mantiene la alimentación) y la orientación del táctil.
 
+# Periféricos de las placas (2026-11-29)
+
+Lo que el firmware maneja además de la pantalla y el táctil. **Sin probar en las placas.**
+
+| Placa | Batería | Sonido | Botones | IMU QMI8658 | microSD | Otros |
+|---|---|---|---|---|---|---|
+| 7B | ADC del expansor (0x24, registro 0x06, 10 bits, divisor 1/3, 3,3 V; `15_LVGL_SLIDER` de Waveshare) | — | — | — | SPI 11 / 12 / 13, CS por EXIO4 (registro) | CAN (NMEA 2000) y RS485 (NMEA 0183 / AIS) |
+| LCD-7 | — | — | — | — | SPI, como la 7B | CAN y RS485 |
+| 3.5 / 3.5-C | AXP2101 | ES8311 (I2S MCLK 12, BCLK 13, LRCK 15, DOUT 16, DIN 14; sin patilla de amplificador) | BOOT GPIO0; PWR por el AXP2101 (interrupción de pulsación corta, 0x49 bit 3) | sí | SD_MMC 1 bit: CLK 11, CMD 10, D0 9 | Cámara OV5640 de la 3.5-C |
+| 2.8B | GPIO4 × 3 (BAT_ADC de la wiki) | Zumbador de encendido / apagado en P7 del TCA9554 (EXIO8) | BOOT GPIO0 | sí | SD_MMC 1 bit: CLK 2, CMD 1, D0 42; alimentación por P3 del TCA9554 (se prueban los dos niveles) | — |
+| 1.69 | GPIO1 × 3 | Zumbador pasivo GPIO42 | BOOT GPIO0; PWR GPIO40 (bajo = pulsado; mantenido 3 s suelta SYS_EN, GPIO41) | sí (0x6B) | — (no tiene ranura) | — |
+| AMOLED 2.06 | AXP2101 | ES8311 y vibración | BOOT GPIO0; PWR GPIO10 | sí | SD_MMC 1 bit: CLK 2, CMD 1, D0 3 (CS 17 arriba) | — |
+
+- **3.5: AXP2101.** Al arrancar se ponen sus LDO como el firmware de fábrica de Waveshare (`esp_axp2101_port.cpp`): ALDO1-4 3,3 V, BLDO1 1,5 V y BLDO2 2,8 V (la cámara), CPUSLDO 1,0 V, DLDO1 3,3 V; antes se dejaba como venía.
+- **Cámara de la 3.5-C** (`src/camera.*`, pines de `esp_camera_port.cpp` de fábrica: XCLK 38, SCCB 8 / 7, D0…D7 45 47 48 46 42 40 39 21, VSYNC 17, HREF 18, PCLK 41): foto JPEG de 320×240 que se sube al tracker con `ssdvimg` y se emite con `ssdvtx` (página SSDV, OK).
+- **IMU** (`src/imu.*`, `src/imu_core.h`): solo el acelerómetro. Levantar para encender en la AMOLED y la 1.69, y la orden `att` del inclinómetro del soporte del rotor (como la app) si se activa; OK > *Display options*.
+- **microSD** (`src/sdlog.*`): registro diario en `/aprslora/AAAAMMDD.log` (mensajes, tramas de satélite, DAPNET, avisos, EAI, CW decodificado, NAVTEX de la red). En las v2 la tarjeta es del mapa y no se toca.
+- **CAN y RS485 de la 7B y la LCD-7** (`src/marine.*`): NMEA 2000 a 250 kbit/s por TWAI (TX 20, RX 19; EXIO5 alto pasa las patillas del USB nativo al CAN), solo escucha; RS485 por `Serial1` (7B: RX 15 / TX 16 según `05_RS485` de Waveshare; LCD-7 al revés; *Pins: swapped* los cambia). Los lee `boat_link` con los lectores del núcleo del plotter (fuentes N2K y SER) y salen en Network; pestaña Network > *Boat bus*. Solo en las interfaces con pestañas (en las v2 no hay `boat::`).
+
 # Manipulador telegráfico (3.5, 2.8B, 1.69, AMOLED 2.06)
 
 Palas o manipulador vertical entre las patillas y masa (resistencia interna hacia arriba; sin nada enchufado no pasa nada). De serie, los pads del UART0, libres porque la consola de estas placas va por el USB nativo: **GPIO44 (RXD) = punto**, **GPIO43 (TXD) = raya**, GND al común. Un manipulador vertical, en el punto. Se cambian por la consola USB: `KEY PINS <punto> <raya>` (-1 = ninguna), `KEY ON`, `KEY OFF`, `KEY?`. La 7B y la LCD-7 no tienen: su UART0 va al CH343 y el resto de patillas salen por transceptores (RS485, CAN) o están en el bus I2C.

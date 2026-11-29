@@ -7,17 +7,25 @@
  * en GPIO46. Vibrador en GPIO18 (el firmware de fabrica de Waveshare lo usa; la wiki no lo cita: si no lo lleva, no pasa
  * nada). Una tarea toca las melodias de una cola; el amplificador se apaga a los 300 ms sin sonido.
  * Zumbador pasivo de la LCD-1.69 en GPIO42 (LEDC; Waveshare pide dejarlo abajo: si no, se calienta el LDO).
- * Tono local del manipulador (sidetone()): seno con rampa de 4 ms en la AMOLED (escrito al ritmo real para que el DMA
- * del I2S no acumule retraso) y onda cuadrada en el zumbador; mientras se manipula no suenan las melodias.
+ * Altavoz de la 3.5 / 3.5-C: el mismo ES8311 con I2S MCLK 12, BCLK 13, LRCK 15, DOUT 16, DIN 14 (esp_es8311_port.cpp del
+ * firmware de fabrica de Waveshare; sin patilla del amplificador: pa_pin NC). El AXP2101 enciende sus LDO en board_lcd35.cpp.
+ * Zumbador de la 2.8B (P7 del TCA9554): solo encendido / apagado; las notas se tocan desde loop() con service() porque el
+ * expansor comparte el bus I2C con el tactil.
+ * Tono local del manipulador (sidetone()): seno con rampa de 4 ms en la AMOLED y la 3.5 (escrito al ritmo real para que el
+ * DMA del I2S no acumule retraso) y onda cuadrada en el zumbador; mientras se manipula no suenan las melodias.
  */
 #include "sound.h"
 #include <Arduino.h>
 #include <vector>
 #include <string>
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35) || defined(BOARD_LCD28B)
 #include <Preferences.h>
 #endif
-#if defined(BOARD_AMOLED206)
+#if defined(BOARD_LCD28B)
+#include <deque>
+#include "board.h"
+#endif
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35)
 #include <cmath>
 #include <Wire.h>
 #include <ESP_I2S.h>
@@ -34,8 +42,14 @@ static volatile int sideHz = 700;
 [[maybe_unused]] static bool sideSession() { return sideKey || (int32_t)(sideUntil - millis()) > 0; }
 constexpr uint8_t SIDE_WAKE = 0xFF;                               // en la cola: despierta la tarea para el tono local
 
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35)
 #if defined(BOARD_AMOLED206)
 constexpr int PIN_MCLK = 16, PIN_BCLK = 41, PIN_LRCK = 45, PIN_DOUT = 40, PIN_DIN = 42, PIN_PA = 46, PIN_VIB = 18;
+#else
+constexpr int PIN_MCLK = 12, PIN_BCLK = 13, PIN_LRCK = 15, PIN_DOUT = 16, PIN_DIN = 14, PIN_PA = -1, PIN_VIB = -1;
+#endif
+static void paSet(bool on) { if (PIN_PA >= 0) digitalWrite(PIN_PA, on ? HIGH : LOW); }
+static void vibSet(bool on) { if (PIN_VIB >= 0) digitalWrite(PIN_VIB, on ? HIGH : LOW); }
 constexpr uint8_t ES8311 = 0x18;
 constexpr uint32_t RATE = 16000;
 static I2SClass i2s;
@@ -82,7 +96,7 @@ static bool codecInit() {
 
 static int16_t buf[256 * 2];                                      // estereo
 static bool pa = false;
-static void paOn() { if (!pa) { digitalWrite(PIN_PA, HIGH); pa = true; delay(5); } }
+static void paOn() { if (!pa) { paSet(true); pa = true; delay(5); } }
 
 // Tono local: bloques de 120 muestras (7,5 ms) sin adelantarse mas de 3 al tiempo real; el DMA de ESP_I2S tiene 6 x 240
 // muestras (90 ms) y, si se le llena, ese seria el retraso. La rampa de 4 ms quita los chasquidos.
@@ -116,7 +130,7 @@ static void task(void*) {
     for (;;) {
         uint8_t id;
         if (xQueueReceive(queue, &id, pdMS_TO_TICKS(100)) != pdTRUE) {
-            if (pa && millis() - idleSince > 300) { digitalWrite(PIN_PA, LOW); pa = false; }
+            if (pa && millis() - idleSince > 300) { paSet(false); pa = false; }
             continue;
         }
         if (sideSession()) {                                      // manipulando: el tono local; las melodias se descartan
@@ -129,7 +143,7 @@ static void task(void*) {
         if (!m.count || sMode == 0) continue;
         paOn();
         const bool vib = tones::priority((tones::Id)id) <= 3;
-        if (vib) digitalWrite(PIN_VIB, HIGH);
+        if (vib) vibSet(true);
         uint32_t vibOff = vib ? millis() + 600 : 0;
         for (uint8_t k = 0; k < m.count && !sideSession(); k++) {   // si se empieza a manipular, se corta
             const uint32_t total = RATE * m.notes[k].ms / 1000;
@@ -138,10 +152,10 @@ static void task(void*) {
                 tones::squareFill(mono, n, pos, total, m.notes[k].hz, RATE, 9000);
                 for (size_t i = 0; i < n; i++) buf[2 * i] = buf[2 * i + 1] = mono[i];
                 i2s.write((const uint8_t*)buf, n * 4);
-                if (vibOff && millis() > vibOff) { digitalWrite(PIN_VIB, LOW); vibOff = 0; }
+                if (vibOff && millis() > vibOff) { vibSet(false); vibOff = 0; }
             }
         }
-        if (vib) digitalWrite(PIN_VIB, LOW);
+        if (vib) vibSet(false);
         memset(buf, 0, sizeof buf);
         i2s.write((const uint8_t*)buf, sizeof buf);               // vacia el DMA con silencio
         idleSince = millis();
@@ -156,8 +170,8 @@ void begin() {
     sMode = p.getInt("snd", 2);                                   // como el tracker: campanas APRS de serie (notification.bellRings)
     sVol = p.getInt("vol", 80);
     p.end();
-    pinMode(PIN_PA, OUTPUT); digitalWrite(PIN_PA, LOW);
-    pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW);
+    if (PIN_PA >= 0) { pinMode(PIN_PA, OUTPUT); paSet(false); }
+    if (PIN_VIB >= 0) { pinMode(PIN_VIB, OUTPUT); vibSet(false); }
     i2s.setPins(PIN_BCLK, PIN_LRCK, PIN_DOUT, PIN_DIN, PIN_MCLK);
     if (!i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH)) { Serial.println("[snd] I2S no arranca"); return; }
     if (!codecInit()) { Serial.println("[snd] el ES8311 (0x18) no responde"); return; }
@@ -250,6 +264,67 @@ void sidetone(bool on) {
     buz(on ? sideHz : 0);                                         // directo desde la tarea del manipulador: sin retraso
 }
 
+#elif defined(BOARD_LCD28B)
+// ---- zumbador de la 2.8B (P7 del TCA9554): encendido mientras la nota tiene frecuencia; lo mueve service() desde loop()
+static std::deque<uint8_t> pending;
+static tones::Melody cur{};
+static uint8_t curIdx = 0;
+static uint32_t noteEnd = 0;
+static bool playing = false, ready = false;
+
+bool available() { return ready; }
+
+void begin() {
+    Preferences p;
+    p.begin("display", true);
+    sMode = p.getInt("snd", 2);
+    sVol = p.getInt("vol", 80);
+    p.end();
+    ready = board::hasBuzzer();
+    board::buzzer(false);
+    Serial.printf("[snd] zumbador del TCA9554 (P7): %s\n", sMode == 0 ? "apagado" : sMode == 2 ? "campanas" : "tonos");
+    play(tones::START);
+}
+
+void play(tones::Id id) {
+    if (!ready || sMode == 0 || pending.size() >= 4) return;
+    pending.push_back((uint8_t)id);
+}
+
+void setVolume(int v) {                                           // un zumbador de encendido / apagado: 0 = callado
+    sVol = v < 0 ? 0 : v > 100 ? 100 : v;
+    Preferences p; p.begin("display", false); p.putInt("vol", sVol); p.end();
+}
+
+void sidetone(bool on) {                                          // desde la tarea del manipulador: lo aplica service()
+    sideKey = on;
+    sideUntil = millis() + 1500;
+}
+
+void service() {
+    if (!ready) return;
+    const uint32_t now = millis();
+    if (sideSession()) {                                          // manipulando: el zumbador es del manipulador
+        if (playing) { playing = false; pending.clear(); }
+        board::buzzer(sideKey && sideHz > 0);
+        return;
+    }
+    if (!playing) {
+        if (pending.empty()) { board::buzzer(false); return; }
+        cur = tones::melody((tones::Id)pending.front(), sMode == 2);
+        pending.pop_front();
+        if (!cur.count || sMode == 0) return;
+        playing = true; curIdx = 0;
+        board::buzzer(cur.notes[0].hz > 0 && sVol > 0);
+        noteEnd = now + cur.notes[0].ms;
+        return;
+    }
+    if ((int32_t)(now - noteEnd) < 0) return;
+    if (++curIdx >= cur.count) { playing = false; board::buzzer(false); return; }
+    board::buzzer(cur.notes[curIdx].hz > 0 && sVol > 0);
+    noteEnd = now + cur.notes[curIdx].ms;
+}
+
 #else
 bool available() { return false; }
 void begin() {}
@@ -257,13 +332,16 @@ void play(tones::Id) {}
 void setVolume(int v) { sVol = v; }
 void sidetone(bool) {}
 #endif
+#if !defined(BOARD_LCD28B)
+void service() {}
+#endif
 void setSidetoneHz(int hz) { sideHz = hz < 300 ? 300 : hz > 1200 ? 1200 : hz; }
 int sidetoneHz() { return sideHz; }
 
 int mode() { return sMode; }
 void setMode(int m) {
     sMode = m < 0 ? 0 : m > 2 ? 2 : m;
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35) || defined(BOARD_LCD28B)
     Preferences p; p.begin("display", false); p.putInt("snd", sMode); p.end();
 #endif
 }

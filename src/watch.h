@@ -2,11 +2,12 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Botones fisicos y pantalla apagada de las placas tipo reloj (AMOLED 2.06): BOOT (GPIO0, bajo = pulsado) y PWR (GPIO10,
- * alto = pulsado; mantenerlo unos 6 s lo apaga el AXP2101, asi que aqui solo cuentan las pulsaciones cortas).
+ * Botones fisicos y pantalla apagada (AMOLED 2.06, 1.69, 3.5 y 2.8B, esta solo con BOOT): BOOT (GPIO0, bajo = pulsado) y PWR (AMOLED GPIO10, alto =
+ * pulsado; 1.69 GPIO40, bajo = pulsado, mantenido 3 s apaga; 3.5 por la interrupcion de pulsacion corta del AXP2101). Mantener
+ * PWR unos 6 s en la AMOLED o la 3.5 lo apaga el AXP2101, asi que ahi solo cuentan las pulsaciones cortas.
  *   BOOT corto: pagina siguiente (con la pantalla apagada, la enciende)   BOOT largo: OK (menu)
  *   PWR corto: con una emergencia en pantalla, calla la alarma; si no, apaga / enciende la pantalla
- * Un aviso importante (snd::lastAlertMs) enciende la pantalla. En las demas placas no hace nada.
+ * Un aviso importante (snd::lastAlertMs) enciende la pantalla. En las de 7" no hace nada.
  */
 #pragma once
 

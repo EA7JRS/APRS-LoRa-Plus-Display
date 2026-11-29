@@ -79,4 +79,9 @@ bool rtcSet(int64_t t);
 // Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5 y AMOLED 2.06: AXP2101). -1 = sin bateria o sin dato.
 int batteryPct();
 bool charging();
+// Zumbador de solo encendido / apagado (2.8B: P7 del TCA9554); llamar solo desde loop() (bus I2C del tactil)
+bool hasBuzzer();
+void buzzer(bool on);
+// 7B y LCD-7: las patillas 19 / 20 al transceptor CAN (EXIO5 alto) o al USB nativo; false en las demas
+bool setCanMode(bool can);
 }

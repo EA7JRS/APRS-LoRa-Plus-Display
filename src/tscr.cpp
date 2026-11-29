@@ -8,6 +8,9 @@
 #include "cwkey_core.h"
 #include "satupd.h"
 #include "satfile.h"
+#include "camera.h"
+#include "imu.h"
+#include "sdlog.h"
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tracker_link.h"
@@ -124,6 +127,13 @@ static void fillCtx() {
     ctx.key.sent = k.sent; ctx.key.pending = k.pending;
     const satupd::Status su = satupd::status();
     ctx.satUpdPhase = su.phase;
+    ctx.camOk = cam::available();
+    ctx.camJpeg = &cam::jpeg();
+    ctx.camRev = cam::rev();
+    {
+        const cam::Status cs = cam::status();
+        ctx.camText = cs.phase == cam::SENDING ? "Sending " + std::to_string(cs.total ? cs.done * 100 / cs.total : 0) + " %" : cs.text;
+    }
     ctx.satUpd = su.phase == satupd::SEND ? "Sending satellites " + std::to_string(su.total ? su.done * 100 / su.total : 0) + " %" : su.text;
 }
 
@@ -529,6 +539,52 @@ static void onCwListen(lv_event_t*) {
     closeMenu(nullptr);
 }
 
+// ---- camara de la 3.5-C (src/camera.*): foto, subida al tracker y emision SSDV
+static void onCamShot(lv_event_t*) { closeMenu(nullptr); cam::capture(); sub = 2; redraw(); }   // la vista de la camara: la foto o el motivo
+static void onCamSend(lv_event_t*) { cam::upload(); closeMenu(nullptr); sub = 2; redraw(); }
+static void onCamTx(lv_event_t*) { trk::send(proto::Cmd("ssdvtx").text("s", "start").str()); closeMenu(nullptr); sub = 1; redraw(); }
+
+// ---- opciones de la propia pantalla: IMU (levantar para encender, inclinacion al tracker) y microSD
+static void buildOptionsMenu();
+static void optionsAgain() { closeMenu(nullptr); buildOptionsMenu(); }
+static void onOptions(lv_event_t*) { optionsAgain(); }
+static void onImuWake(lv_event_t*) { imu::setWake(!imu::wakeOn()); optionsAgain(); }
+static void onImuAtt(lv_event_t*) { imu::setAtt(!imu::attOn()); optionsAgain(); }
+static void onImuZero(lv_event_t*) { imu::zero(); optionsAgain(); }
+static void onSdLog(lv_event_t*) { sdlog::setOn(!sdlog::status().on); optionsAgain(); }
+static void infoLine(lv_obj_t* p, const char* t, uint32_t color) {
+    lv_obj_t* l = lv_label_create(p);
+    lv_label_set_text(l, t);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_style_text_font(l, F.txt, 0);
+    lv_obj_set_style_text_color(l, C(color), 0);
+}
+static void buildOptionsMenu() {
+    lv_obj_t* p = menuPanel("DISPLAY OPTIONS");
+    static char b[96];
+    if (imu::present()) {
+        sectionLabel(p, "MOTION SENSOR");
+        float pi = 0, ro = 0;
+        if (imu::tilt(pi, ro)) snprintf(b, sizeof b, "Pitch %+.1f\xC2\xB0  Roll %+.1f\xC2\xB0  %.0f \xC2\xB0" "C", pi, ro, imu::temperature());
+        else snprintf(b, sizeof b, "No data yet");
+        infoLine(p, b, col::MUTED);
+        if (imu::watchBoard()) menuButton(p, imu::wakeOn() ? "Raise to wake: on" : "Raise to wake: off", true, onImuWake, nullptr, imu::wakeOn() ? col::GREEN : 0);
+        menuButton(p, imu::attOn() ? "Tilt to rotor: on" : "Tilt to rotor: off", true, onImuAtt, nullptr, imu::attOn() ? col::GREEN : 0);
+        menuButton(p, "Set level here (zero)", true, onImuZero, nullptr);
+    }
+    if (sdlog::available()) {
+        const sdlog::Status st = sdlog::status();
+        sectionLabel(p, "MICROSD");
+        if (!st.card) snprintf(b, sizeof b, "No card (FAT32, inserted before switching on)");
+        else snprintf(b, sizeof b, "%u lines in %s, %u MB free%s%s", (unsigned)st.lines, st.file.empty() ? "/aprslora" : st.file.c_str(), (unsigned)st.freeMb,
+                      st.error.empty() ? "" : "  ", st.error.c_str());
+        infoLine(p, b, st.card ? col::MUTED : col::AMBER);
+        if (st.card) menuButton(p, st.on ? "Log to the card: on" : "Log to the card: off", true, onSdLog, nullptr, st.on ? col::GREEN : 0);
+    }
+    if (!imu::present() && !sdlog::available()) infoLine(p, "Nothing to set on this board", col::MUTED);
+}
+
 // ---- satelites del tracker al dia por la WiFi de la pantalla (src/satupd.*)
 static void buildSatDataMenu();
 static void satDataAgain() { closeMenu(nullptr); buildSatDataMenu(); }
@@ -628,6 +684,12 @@ static void buildMenu() {
         snprintf(sb, sizeof sb, "Satellite data (WiFi)%s", st.phase == satupd::SEND ? ": sending" : satupd::busy() ? ": working" : "");
         menuButton(p, sb, true, onSatDataMenu, nullptr, col::CYAN);
     }
+    if (page == P_SSDV && cam::available()) {                       // camara de la 3.5-C
+        const cam::Status cs = cam::status();
+        menuButton(p, "Camera: take a photo", cs.phase != cam::SENDING, onCamShot, nullptr, col::CYAN);
+        menuButton(p, "Send photo to tracker", !cam::jpeg().empty() && cs.phase != cam::SENDING, onCamSend, nullptr, col::GREEN);
+        menuButton(p, "Transmit it (SSDV)", cs.phase == cam::SENT && M->ssdv.on, onCamTx, nullptr, col::RED);
+    }
     if (page == P_CW) {                                             // escucha CW del tracker (orden cwrx) y manipulador propio
         menuButton(p, M->cwrx.on ? "Listen CW: stop" : "Listen CW: start", true, onCwListen, nullptr, col::GREEN);
         if (cwkey::status().supported) {
@@ -637,11 +699,12 @@ static void buildMenu() {
             menuButton(p, kb, true, onKeyMenu, nullptr, col::CYAN);
         }
     }
-    // de la propia pantalla (no del tracker): el tema
+    // de la propia pantalla (no del tracker): el tema, el sonido y las opciones
     static char th[40];
     snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
     menuButton(p, th, true, onThemeMenu, nullptr, col::CYAN);
     soundButton(p);
+    if (imu::present() || sdlog::available()) menuButton(p, "Display options", true, onOptions, nullptr, col::CYAN);
 }
 static void rebuildMenuIfLoaded() {
     static bool had = false;

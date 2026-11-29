@@ -1229,11 +1229,44 @@ static std::vector<uint16_t> ssdvPx;
 static lv_image_dsc_t ssdvDsc;
 static int ssdvRev = -1, ssdvFullW = 0, ssdvFullH = 0;
 static bool ssdvBad = false;
+// la foto de la camara de la 3.5-C, decodificada una vez por foto
+static std::vector<uint16_t> camPx;
+static lv_image_dsc_t camDsc;
+static uint32_t camShown = 0;
+static bool camBad = false;
+static void pCamera(const D& d, const Ctx& c) {
+    const int foot = lineH(F.lab) + 2;
+    if (!c.camJpeg || c.camJpeg->empty()) {
+        d.text(d.w / 2, d.h / 2 - lineH(F.txt), "No photo yet", F.txt, col::MUTED, CENTER);
+        d.text(d.w / 2, d.h / 2 + 4, c.camText.empty() ? std::string("OK > Camera: take a photo") : c.camText, F.lab, col::MUTED, CENTER, d.w);
+        return;
+    }
+    if (c.camRev != camShown) {
+        camShown = c.camRev;
+        int w = 0, h = 0, fw = 0, fh = 0;
+        camBad = !jpeg565::decodeFit(c.camJpeg->data(), c.camJpeg->size(), d.w, d.h - foot, camPx, w, h, fw, fh);
+        if (!camBad) {
+            lv_image_cache_drop(&camDsc);
+            memset(&camDsc, 0, sizeof camDsc);
+            camDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+            camDsc.header.cf = LV_COLOR_FORMAT_RGB565;
+            camDsc.header.w = w; camDsc.header.h = h;
+            camDsc.header.stride = w * 2;
+            camDsc.data_size = (uint32_t)w * h * 2;
+            camDsc.data = (const uint8_t*)camPx.data();
+        }
+    }
+    if (camBad) d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "The photo could not be decoded", F.txt, col::RED, CENTER);
+    else d.image((d.w - (int)camDsc.header.w) / 2, (d.h - foot - (int)camDsc.header.h) / 2, &camDsc);
+    d.text(d.w / 2, d.h - lineH(F.lab), c.camText.empty() ? fmt("Photo %u bytes", (unsigned)c.camJpeg->size()) : c.camText, F.lab, col::MUTED, CENTER, d.w);
+}
+
 static void pSsdv(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::Ssdv& v = c.m->ssdv;
     const proto::SsdvImg& g = c.m->ssdvImg;
     title = "SSDV";
     right = v.busy ? fmt("TX %d/%d", v.sent, v.tot) : v.ok ? fmt("RX %d", v.rxi) : "";
+    if (c.sub == 2 && c.camOk) { right = "CAMERA"; pCamera(d, c); return; }
     if (c.sub == 1) {
         Rows r(d, 0, 0, d.w, labelW());
         r.row("MODE", v.on ? "SSDV" : "off", v.on ? col::GREEN : col::MUTED);
@@ -1861,7 +1894,7 @@ int subViews(int page, const Ctx& c) {
         case P_WX: return wxViewCount(c);
         case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
         case P_SAT: return c.m->info.capSatFr || !c.m->satFrames.empty() ? 3 : 2;   // cielo, lo recibido y las tramas (3 = una trama)
-        case P_SSDV: return 2;                                      // imagen y estado
+        case P_SSDV: return c.camOk ? 3 : 2;                        // imagen, estado y la foto de la camara (3.5-C)
         case P_CW: return c.key.supported && c.key.on ? 2 : 1;      // escucha del tracker y manipulador de la pantalla
         case P_NAVTEX: return 2;                                    // lista y texto (se cambia tocando un mensaje)
         default: return 1;

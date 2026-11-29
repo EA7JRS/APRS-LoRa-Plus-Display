@@ -257,6 +257,8 @@ struct Model {
     uint32_t okSeq = 0, errSeq = 0;
     uint32_t satDataOk = 0, satDataErr = 0;   // respuestas a satdata (subida del archivo de satelites, src/satupd.*)
     std::string satDataErrMsg;
+    uint32_t ssdvImgOk = 0, ssdvImgErr = 0;   // respuestas a ssdvimg (foto de la camara de la 3.5-C, src/camera.*)
+    std::string ssdvImgErrMsg;
     uint32_t revision = 0;      // sube con cada cambio: la interfaz solo repinta si cambia
     // Avisos oficiales del tracker (eventos "alertsv", "alerts", "spacewx"; los descarga la app con su internet o los decodifica la T-TWR)
     std::vector<plotter::Alert> alerts;

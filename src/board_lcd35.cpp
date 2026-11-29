@@ -55,10 +55,28 @@ static const LcdCmd INIT[] = {
 
 static void (*doneCb)() = nullptr;
 
+// AXP2101: las salidas LDO como las deja el firmware de fabrica de Waveshare (esp_axp2101_port.cpp): ALDO1-4 3,3 V,
+// BLDO1 1,5 V y BLDO2 2,8 V (la camara OV5640 de la 3.5-C), CPUSLDO 1,0 V y DLDO1 3,3 V. Sin ellas el codec, la microSD o
+// la camara pueden quedarse sin alimentacion. Registros: 0x92..0x99 tension (500 mV + 100 mV por paso; CPUSLDO 50 mV),
+// 0x90 encendido (bit 0 ALDO1 ... bit 7 DLDO1). Tambien la tecla PWR: interrupciones de pulsacion corta y larga (0x41 bits 3, 2).
+static void axpPower() {
+    if (!i2cProbe(0x34)) { Serial.println("[board] aviso: el AXP2101 (0x34) no responde"); return; }
+    const uint8_t vol[][2] = {{0x92, 28}, {0x93, 28}, {0x94, 28}, {0x95, 28}, {0x96, 10}, {0x97, 23}, {0x98, 10}, {0x99, 28}};
+    for (const auto& v : vol) i2cWrite(0x34, v[0], v[1]);
+    uint8_t on = 0;
+    i2cRead(0x34, 0x90, &on, 1);
+    i2cWrite(0x34, 0x90, (uint8_t)(on | 0xFF));
+    uint8_t en = 0;
+    i2cRead(0x34, 0x41, &en, 1);
+    i2cWrite(0x34, 0x41, (uint8_t)(en | 0x0C));
+    i2cWrite(0x34, 0x49, 0xFF);                                   // borra las que hubiera
+}
+
 bool begin() {
     Wire.begin(PIN_SDA, PIN_SCL, 400000);
     delay(10);
     i2cScan();                                                    // deben salir 0x20 (TCA9554), 0x34 (AXP2101) y 0x38 (FT6336)
+    axpPower();
 
     if (!tca.begin(TCA_LCD_RST, TCA_LCD_RST)) Serial.println("[board] aviso: el TCA9554 (0x20) no responde");
     delay(10);

@@ -20,6 +20,7 @@ namespace boat {
 
 struct Stats {
     uint32_t tcpLines = 0, udpLines = 0, aisMessages = 0, skValues = 0;
+    uint32_t serLines = 0, n2kMessages = 0;   // RS485 y NMEA 2000 de las placas de 7" (marine.*)
     uint32_t netLastMs = 0;            // ultima linea recibida por la red
     uint32_t wxMs = 0;                 // ultima observacion de internet (0 = ninguna)
     char wxPlace[32] = "";

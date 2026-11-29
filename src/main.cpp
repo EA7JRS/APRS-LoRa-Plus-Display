@@ -21,6 +21,9 @@
 #include "watch.h"
 #include "cwkey.h"
 #include "satupd.h"
+#include "imu.h"
+#include "sdlog.h"
+#include "camera.h"
 #include "tsync.h"
 #include "tides_net.h"
 #include "net.h"
@@ -192,7 +195,9 @@ void setup() {
     snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
     watch::begin();
     cwkey::begin();
-    satupd::begin(&model);                             // satelites del tracker al dia por la WiFi de la pantalla                                    // manipulador telegrafico en las patillas libres (placas pequenas)
+    satupd::begin(&model);
+    imu::begin();                                      // QMI8658 de las placas pequenas
+    sdlog::begin();                                    // registro en la microSD                             // satelites del tracker al dia por la WiFi de la pantalla                                    // manipulador telegrafico en las patillas libres (placas pequenas)
     trk::begin();
     memLog("bluetooth");
 #ifdef UI_RADIO
@@ -293,6 +298,7 @@ void loop() {
     while (n++ < 20 && trk::poll(line)) {
         model.now = millis();
         proto::applyEvent(model, line.c_str());
+        sdlog::event(line);
         // un mensaje nuevo, enviado o con ack cambia el registro: se vuelve a pedir la lista
 #ifdef UI_RADIO
         if (line.find("\"e\":\"msg\"") != std::string::npos) for (int f = 0; f < model.msgTot && f < 60; f += 20) trk::send(proto::cmdMsgs(f, 20));
@@ -317,6 +323,18 @@ void loop() {
         if (!model.gnss.utc.empty()) boat::trackerTime(model.gnss.utc.c_str());
     }
     boat::loop(millis());
+    {                                                   // NAVTEX de la red a la microSD
+        static uint32_t nvLogged = 0;
+        const plotter::NavtexLog& nv = boat::navtex();
+        if (nv.seq() != nvLogged) {
+            nvLogged = nv.seq();
+            if (!nv.items().empty()) {
+                std::string t = nv.items().front().text;
+                for (char& c : t) if (c == '\n' || c == '\r') c = '|';
+                sdlog::text("navtex", nv.items().front().id() + " " + t);
+            }
+        }
+    }
     clockLoop();
     tidenet::loop(net::status().wifi, model.gnss.ok && (model.gnss.lat != 0 || model.gnss.lon != 0), model.gnss.lat, model.gnss.lon, tscr::wantsTides());
     {                                                   // avisos oficiales de la WiFi propia (tarea aparte)
@@ -352,6 +370,9 @@ void loop() {
         } else sarFrom = 0;
 #endif
     }
+    snd::service();
+    imu::loop(model, trk::state() == trk::State::Linked);
+    cam::loop(model);                                  // subida de la foto de la camara (3.5-C) al tracker                                    // zumbador de la 2.8B (va por el bus I2C del tactil)
     watch::loop();
     tscr::tick();
     lv_timer_handler();

@@ -12,6 +12,8 @@
 #include <cstdio>
 
 #include "nmea.h"
+#include "n2k.h"
+#include "marine.h"
 #include "sk_link.h"
 #include "stream.h"
 #include "tsync.h"
@@ -30,7 +32,9 @@ static Stats st;
 static net::Config cfg;
 static alertsnet::Config acfg;                                     // avisos oficiales (alerts_net)
 static Nmea0183 tcpNmea, udpNmea;
-static LineBuffer tcpLine, udpLine;
+static LineBuffer tcpLine, udpLine, serLine;
+static Nmea0183 serNmea;
+static plotter::N2kReader n2k;
 
 DataStore& store() { return st_; }
 AisTargets& targets() { return tgs; }
@@ -114,6 +118,7 @@ void setConfig(const net::Config& c) {
 
 void begin() {
     load();
+    marine::begin();                                                // CAN y RS485 de las placas de 7"
     net::begin();
     net::apply(cfg);
     applyAlerts();
@@ -228,6 +233,32 @@ static void nmeaLines(uint32_t now) {
     }
 }
 
+// Buses del barco de las placas de 7": NMEA 0183 / AIS por el RS485 y NMEA 2000 por el CAN (marine.*)
+static void marineBus(uint32_t now) {
+    static uint8_t buf[256];
+    for (int round = 0; round < 4; round++) {
+        const int n = marine::readSerial(buf, sizeof buf);
+        if (n <= 0) break;
+        for (int i = 0; i < n; i++) {
+            if (!serLine.push((char)buf[i])) continue;
+            st.serLines++;
+            tsync::offerNmea(serLine.line());
+            navtexLine(serLine.line(), now);
+            if (serNmea.feed(serLine.line(), Source::Uart, now, st_) == NmeaResult::Ais) { tgs.update(serNmea.ais(), now); st.aisMessages++; }
+        }
+    }
+    uint32_t id;
+    uint8_t d[8];
+    int len;
+    for (int k = 0; k < 32 && marine::readCan(id, d, len); k++) {
+        const plotter::N2kResult r = n2k.feedFrame(id, d, len, Source::Can, now, st_);
+        if (r == plotter::N2kResult::Ais) { tgs.update(n2k.ais(), now); st.aisMessages++; }
+        if (r == plotter::N2kResult::Data || r == plotter::N2kResult::Ais) st.n2kMessages++;
+    }
+    int64_t t;
+    if (n2k.takeUtc(t)) tsync::offer(plotter::TimeSource::Gps, t);  // hora del GNSS del bus
+}
+
 // OpenWeatherMap: viento, presion, temperatura... como fuente "internet" y calidad "estimado"
 static void weather(uint32_t now) {
     net::Weather w;
@@ -248,6 +279,7 @@ static void weather(uint32_t now) {
 void loop(uint32_t now) {
     if (cfg.tcpKind == net::TCP_SIGNALK) signalK(now);
     nmeaLines(now);
+    marineBus(now);
     weather(now);
     static uint32_t last = 0;
     if (now - last >= 1000) {                                       // cada segundo: posicion para el tiempo, distancias y CPA

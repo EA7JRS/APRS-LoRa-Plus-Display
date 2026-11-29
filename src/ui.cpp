@@ -12,6 +12,7 @@
 #include "ui.h"
 #include "board.h"
 #include "boat_link.h"
+#include "marine.h"
 #include "tsync.h"
 #include "astro.h"      // formulas del plotter: sol y luna
 #include "wind.h"       // Beaufort
@@ -131,6 +132,7 @@ static lv_obj_t* tblPages;
 static lv_obj_t *taPin, *taPeer, *lblPinRes, *lblBack;
 // red local (pestana Network)
 static lv_obj_t *taSsid, *taPass, *taHost, *taPort, *taUdp, *taOwm, *btnKind, *lblNetRes, *taZones, *taCountry;
+static lv_obj_t *btnCan, *btnRs, *btnRsSwap;   // buses del barco (7B, LCD-7)
 static int netKind = 0;
 static int backlight = 100;
 
@@ -820,6 +822,29 @@ static void onNetSave(lv_event_t*) {
     boat::setConfig(c);
     lv_label_set_text(lblNetRes, c.ssid[0] ? "Saved. Connecting..." : "Saved. Wi-Fi off (no network name)");
 }
+// Buses del barco de las placas de 7" (marine.*): NMEA 2000 por el CAN y NMEA 0183 / AIS por el RS485
+static void showMarine() {
+    if (!btnCan) return;
+    const marine::Config& m = marine::config();
+    char b[40];
+    snprintf(b, sizeof b, "NMEA 2000: %s", m.can ? "on" : "off");
+    lv_label_set_text(lv_obj_get_child(btnCan, 0), b);
+    if (m.rsBaud) snprintf(b, sizeof b, "RS485: %d", m.rsBaud); else snprintf(b, sizeof b, "RS485: off");
+    lv_label_set_text(lv_obj_get_child(btnRs, 0), b);
+    lv_label_set_text(lv_obj_get_child(btnRsSwap, 0), m.rsSwap ? "Pins: swapped" : "Pins: normal");
+}
+static void onCan(lv_event_t*) { marine::Config m = marine::config(); m.can = !m.can; marine::setConfig(m); showMarine(); }
+static void onRsBaud(lv_event_t*) {                               // apagado > 4800 (NMEA 0183) > 9600 > 38400 (AIS) > 115200
+    static const int B[] = {0, 4800, 9600, 38400, 115200};
+    marine::Config m = marine::config();
+    int i = 0;
+    while (i < 5 && B[i] != m.rsBaud) i++;
+    m.rsBaud = B[(i + 1) % 5];
+    marine::setConfig(m);
+    showMarine();
+}
+static void onRsSwap(lv_event_t*) { marine::Config m = marine::config(); m.rsSwap = !m.rsSwap; marine::setConfig(m); showMarine(); }
+
 // Campo con su nombre encima (el texto de ayuda desaparece al escribir)
 static lv_obj_t* labeledField(lv_obj_t* parent, const char* key, const char* hint, int w, int maxLen, const char* accepted = nullptr) {
     lv_obj_t* b = plain(parent);
@@ -1013,6 +1038,16 @@ static void buildNet() {
     button(r4, L.sz == Size::S ? "Save" : "Save and connect", onNetSave, nullptr, L.sz == Size::L ? 260 : 0, true);
     lblNetRes = label(r4, "");
     setColor(lblNetRes, P->acc);
+    if (marine::available()) {
+        lv_obj_t* mb = card(right, "Boat bus");
+        lv_obj_t* rm = row(mb);
+        btnCan = button(rm, "", onCan, nullptr, L.sz == Size::L ? 220 : 0);
+        btnRs = button(rm, "", onRsBaud, nullptr, L.sz == Size::L ? 200 : 0);
+        btnRsSwap = button(rm, "", onRsSwap, nullptr, L.sz == Size::L ? 200 : 0);
+        showMarine();
+        lv_obj_add_style(wrapLabel(mb, "NMEA 2000: CAN connector of the board (listen only, 250 kbit/s; the native USB is not used). "
+                                       "RS485: NMEA 0183 at 4800, AIS receivers at 38400. If nothing arrives, swap the pins."), &stKey, 0);
+    }
     lv_obj_add_style(wrapLabel(c, "gpsd: TCP 2947. Signal K: TCP 8375. Phone app (NMEA server on): empty address, port 10110. "
                                   "Wind instrument and NMEA by UDP: UDP port 10110."), &stKey, 0);
 }
@@ -1137,6 +1172,14 @@ static void fillLan(uint32_t now) {
     if (cf.tcpKind == net::TCP_SIGNALK) kvLan.addf("Received", P->fg, "%lu lines, %lu values", (unsigned long)bs.tcpLines, (unsigned long)bs.skValues);
     else if (cf.tcpKind != net::TCP_OFF) kvLan.addf("Received", P->fg, "%lu lines", (unsigned long)bs.tcpLines);
     if (bs.netLastMs) { fmtAgeMs(b, sizeof b, now - bs.netLastMs); kvLan.addf("Last data", P->fg, "%s ago", b); }
+    if (marine::available()) {
+        const marine::Config& mc = marine::config();
+        const marine::Stats& ms = marine::stats();
+        if (mc.can) kvLan.addf("NMEA 2000", ms.canUp ? P->green : P->yel, "%s, %lu frames, %lu messages", ms.canUp ? "listening" : "bus error",
+                               (unsigned long)ms.canFrames, (unsigned long)bs.n2kMessages);
+        if (mc.rsBaud) kvLan.addf("RS485", bs.serLines ? P->green : P->yel, "%d baud, %lu lines (%lu bytes)", mc.rsBaud, (unsigned long)bs.serLines,
+                                  (unsigned long)ms.rsBytes);
+    }
     if (bs.aisMessages) kvLan.addf("AIS messages", P->fg, "%lu", (unsigned long)bs.aisMessages);
     if (cf.owmKey[0]) {
         if (bs.wxMs) { fmtAgeMs(b, sizeof b, now - bs.wxMs); kvLan.addf("Weather", P->yel, "%s, %s ago (OpenWeatherMap)", bs.wxPlace[0] ? bs.wxPlace : "-", b); }

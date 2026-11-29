@@ -2,11 +2,17 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Reloj PCF85063 y bateria de las placas pequenas (1.69, 2.8B, 3.5, AMOLED 2.06). Las de 7" no tienen ni lo uno ni lo otro aqui.
+ * Reloj PCF85063 y bateria de las placas pequenas (1.69, 2.8B, 3.5, AMOLED 2.06) y bateria de la 7B (ADC del expansor).
  * Sin verificar en las placas: registros sacados de la hoja del PCF85063A (NXP) y de la del AXP2101 (X-Powers).
  */
 #include "board.h"
 #include <Wire.h>
+#include "board_common.h"
+#if defined(BOARD_LCD169)
+#define BOARD_LCD169_OR_28B_BAT 1
+#elif defined(BOARD_LCD28B)
+#define BOARD_LCD169_OR_28B_BAT 4
+#endif
 
 namespace board {
 
@@ -77,18 +83,44 @@ int batteryPct() {
     return p >= 0 && p <= 100 ? p : -1;
 }
 bool charging() { const int s = axpRead(0x01); return s >= 0 && ((s >> 5) & 3) == 1; }
-#elif defined(BOARD_LCD169)
-// Bateria por un divisor 1/3 en GPIO1 (LiPo de una celda: 3,3 V vacia, 4,2 V llena); sin bateria lee ~0 o la del USB (> 4,4 V)
-int batteryPct() {
-    const float v = analogReadMilliVolts(1) * 3.0f / 1000.0f;
+#elif defined(BOARD_LCD169) || defined(BOARD_LCD28B) || defined(BOARD_LCD7B)
+// LiPo de una celda (3,3 V vacia, 4,2 V llena); sin bateria lee ~0 o la del USB (> 4,4 V)
+static int lipoPct(float v) {
     if (v < 2.5f || v > 4.45f) return -1;
     int p = (int)((v - 3.3f) / 0.9f * 100.0f + 0.5f);
     return p < 0 ? 0 : p > 100 ? 100 : p;
 }
+#if defined(BOARD_LCD7B)
+// 7B: ADC de 10 bits del expansor CH32V003 (0x24, registro 0x06, dos bytes, el bajo primero) con un divisor 1/3 y 3,3 V de
+// referencia (15_LVGL_SLIDER de Waveshare); media de 4 lecturas
+int batteryPct() {
+    uint32_t sum = 0;
+    for (int i = 0; i < 4; i++) {
+        uint8_t d[2];
+        if (!common::i2cRead(0x24, 0x06, d, 2)) return -1;
+        sum += (uint32_t)(d[1] << 8 | d[0]);
+    }
+    return lipoPct(sum / 4.0f * 3.0f * 3.3f / 1023.0f);
+}
+#else
+// 1.69 (GPIO1) y 2.8B (GPIO4, BAT_ADC de la wiki): divisor 1/3
+int batteryPct() { return lipoPct(analogReadMilliVolts(BOARD_LCD169_OR_28B_BAT) * 3.0f / 1000.0f); }
+#endif
 bool charging() { return false; }
 #else
 int batteryPct() { return -1; }
 bool charging() { return false; }
+#endif
+
+#if !defined(BOARD_LCD28B)
+bool hasBuzzer() { return false; }
+void buzzer(bool) {}
+#endif
+#if !defined(BOARD_LCD7B) && !defined(BOARD_LCD7)
+bool setCanMode(bool) { return false; }
+#if !defined(BOARD_LCD28B)
+bool sdSelect(bool) { return false; }
+#endif
 #endif
 
 }  // namespace board

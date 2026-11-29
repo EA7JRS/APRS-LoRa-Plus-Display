@@ -153,6 +153,14 @@ void draw(int x1, int y1, int x2, int y2, void* px) {
 }
 int touch(int& x, int& y) { return gt911Read(gtAddr, x, y, W, H); }
 void setBacklight(int percent) { pwmBacklightSet(PIN_BL, percent); }
+// Alimentacion de la TF por el P3 del TCA9554 (sdlog lo prueba a los dos niveles)
+bool sdSelect(bool on) { return tca.set(1 << 3, on); }
+// Zumbador de la placa (Buzzer_Control = EXIO8 de la wiki = P7 del TCA9554): solo encendido / apagado
+bool hasBuzzer() { return true; }
+void buzzer(bool on) {
+    static bool cur = false;
+    if (on != cur) { cur = on; tca.set(TCA_BUZZER, on); }
+}
 
 }
 #endif
