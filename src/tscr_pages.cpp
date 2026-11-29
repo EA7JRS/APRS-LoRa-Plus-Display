@@ -618,7 +618,7 @@ static void pRadar(const D& d, const Ctx& c, std::string& title, std::string& ri
         const lv_font_t* f = F.lab;
         for (int i = 1; i <= 2; i++) {
             const float r = rr * i / 3 * 0.7071f;                   // a 135 grados, como en el plotter
-            d.text(cx + (int)r + 3, cy + (int)r, fmt("%g nm", range * i / 3), f, 0x64748B);
+            d.text(cx + (int)r + 3, cy + (int)r, fmt("%.3g nm", range * i / 3), f, 0x64748B);
         }
     }
     // vector propio (6 min)
@@ -664,6 +664,104 @@ static void pRadar(const D& d, const Ctx& c, std::string& title, std::string& ri
         if (t.cpa >= 0 && t.tcpa >= 0) corner(d, true, true, "CPA NM", fmt("%.2f", t.cpa), f, t.danger ? 0xF87171 : col::TEXT, fmt("TCPA %.0f min", t.tcpa),
                                                 t.danger ? 0xF87171 : col::MUTED);
     } else d.text(d.w / 2, d.h - lineH(F.lab), "No AIS targets", F.lab, col::MUTED, CENTER);
+}
+
+// ================================================================ APRS RADAR
+// Como AIS RADAR, con las estaciones APRS oidas con posicion: norte arriba, nosotros en el centro (GNSS del tracker), el
+// simbolo de cada estacion con su indicativo y el vector de 6 min de las que se mueven; la ultima oida con un aro verde
+struct AStn { const proto::Heard* h; double km, brg; int age; };
+static std::vector<AStn> aprsStations(const Ctx& c) {
+    std::vector<AStn> v;
+    double la, lo;
+    if (!ownPos(*c.m, la, lo)) return v;
+    for (const proto::Heard& h : c.m->heard) {
+        if (!h.hasPos) continue;
+        v.push_back({&h, proto::distanceKm(la, lo, h.lat, h.lon), proto::bearingDeg(la, lo, h.lat, h.lon), heardAge(c, h)});
+    }
+    std::sort(v.begin(), v.end(), [](const AStn& a, const AStn& b) { return a.km < b.km; });
+    return v;
+}
+int aprsCount(const Ctx& c) { return (int)aprsStations(c).size(); }
+
+static void pAprsRadar(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const std::vector<AStn> v = aprsStations(c);
+    const int u = c.m->view.u;
+    const double k = u == U_IMPERIAL ? 0.621371 : u == U_NAUTICAL ? 0.539957 : 1.0;      // km -> unidad
+    const char* un = u == U_IMPERIAL ? "mi" : u == U_NAUTICAL ? "nm" : "km";
+    title = "APRS RADAR";
+    right = std::to_string((int)v.size());
+    int last = -1;                                                  // la ultima oida
+    for (size_t i = 0; i < v.size(); i++) if (last < 0 || v[i].age < v[last].age) last = (int)i;
+
+    if (c.sub == 1) {                                               // lista por distancia: indicativo, distancia, demora, hace
+        const lv_font_t* f = SZ == Size::S ? F.lab : F.mono;
+        const int sym = SZ == Size::S ? 14 : SZ == Size::P ? 26 : 20, rh = std::max(lineH(f), sym) + (SZ == Size::S ? 3 : 6);
+        int y = 0;
+        for (size_t i = 0; i < v.size(); i++) {
+            if (y + rh > d.h) break;
+            const proto::Heard& h = *v[i].h;
+            if ((int)i == last) d.fill(0, y, d.w, rh - 2, col::CARD, 4);
+            symbol(d, 2, y + (rh - 2 - sym) / 2, sym, h.symTable(), h.symCode());
+            const int ty = y + (rh - 2 - lineH(f)) / 2;
+            const std::string r = dist(v[i].km, u) + fmt(" %03.0f\xC2\xB0", v[i].brg) + (SZ == Size::S ? "" : "  " + age(v[i].age));
+            d.text(d.w - 2, ty, r, f, col::TEXT, RIGHT);
+            d.text(sym + 8, ty, h.call, f, (int)i == last ? col::GREEN : col::TEXT, LEFT, d.w - sym - 14 - textW(r.c_str(), f));
+            y += rh;
+        }
+        if (v.empty()) d.text(d.w / 2, d.h / 2 - lineH(F.lab) / 2, "No stations with position", F.lab, col::MUTED, CENTER);
+        return;
+    }
+
+    double far = 0;
+    if (!v.empty()) {                                               // tres cuartas partes de las estaciones (las mas cercanas):
+        const size_t n = v.size() <= 3 ? v.size() : (v.size() * 3 + 3) / 4;   // una muy lejana no las amontona en el centro
+        far = v[std::min(n, (size_t)6) - 1].km * k;
+    }
+    const double range = aprsRange(far), rangeKm = range / k;
+    const int R0 = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    const int cx = d.w / 2, cy = d.h / 2;
+    const float s = R0 / 106.0f, rr = 86 * s;
+    radarBezel(d, cx, cy, R0);
+    for (int i = 1; i <= 3; i++) d.arc(cx, cy, (int)(rr * i / 3), 1, i == 3 ? 0x2F5F88 : 0x1e3a52);
+    if (SZ != Size::S)
+        for (int i = 1; i <= 2; i++) {
+            const float r = rr * i / 3 * 0.7071f;
+            d.text(cx + (int)r + 3, cy + (int)r, fmt("%.3g %s", range * i / 3, un), F.lab, 0x64748B);
+        }
+    if (c.m->gnss.ok && c.m->gnss.spd > 3) {                        // nuestro vector de 6 min
+        const float len = (float)(c.m->gnss.spd / 10 / rangeKm * rr), t = c.m->gnss.crs * (float)M_PI / 180;
+        d.line(cx, cy, cx + sinf(t) * len, cy - cosf(t) * len, 2, 0xE2E8F0);
+    }
+    const int sym = SZ == Size::S ? 14 : SZ == Size::P ? 24 : 18;
+    for (int i = (int)v.size() - 1; i >= 0; i--) {                  // de lejos a cerca: las cercanas encima
+        if (v[i].km > rangeKm) continue;
+        const proto::Heard& h = *v[i].h;
+        const float r = (float)(v[i].km / rangeKm * rr), b = (float)(v[i].brg * M_PI / 180);
+        const float x = cx + sinf(b) * r, y = cy - cosf(b) * r;
+        if (h.spd > 3 && v[i].age < 1800) {
+            const float len = (float)(h.spd / 10.0 / rangeKm * rr), a = h.crs * (float)M_PI / 180;
+            d.line(x, y, x + sinf(a) * len, y - cosf(a) * len, 2, 0x28B5E1);
+        }
+        if (i == last) d.arc((int)x, (int)y, sym / 2 + 4, 2, col::GREEN);
+        symbol(d, (int)x - sym / 2, (int)y - sym / 2, sym, h.symTable(), h.symCode());
+        if (SZ != Size::S || i < 4)
+            d.text((int)x + sym / 2 + 2, (int)y - lineH(F.lab) / 2, h.call, F.lab, v[i].age > 3600 ? 0x64748B : col::TEXT);
+    }
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    int shown = 0;
+    for (const AStn& a : v) shown += a.km <= rangeKm;
+    corner(d, false, false, "STATIONS", std::to_string((int)v.size()), f, col::TEXT, fmt("%d shown", shown));
+    corner(d, true, false, (std::string("RANGE ") + (u == U_IMPERIAL ? "MI" : u == U_NAUTICAL ? "NM" : "KM")).c_str(), fmt("%g", range), f, col::TEXT,
+           SZ == Size::S ? "" : "N UP \xC2\xB7 6 MIN");
+    if (!v.empty()) {
+        const AStn& n = v[0];
+        corner(d, false, true, "NEAREST", dist(n.km, u), f, col::CYAN, n.h->call + fmt(" %03.0f\xC2\xB0", n.brg));
+        const AStn& l = v[last];
+        corner(d, true, true, "LAST", age(l.age), f, col::GREEN, l.h->call);
+    } else {
+        double la, lo;
+        d.text(d.w / 2, d.h - lineH(F.lab), ownPos(*c.m, la, lo) ? "No stations with position" : "No own position (tracker GNSS)", F.lab, col::MUTED, CENTER);
+    }
 }
 
 // ================================================================ ROTOR
@@ -1120,13 +1218,13 @@ int subViews(int page, const Ctx& c) {
         case P_GPS: return 2;
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return wxViewCount(c);
-        case P_RADAR: case P_AIS: return 2;                          // radar y lista
+        case P_RADAR: case P_AIS: case P_APRSRADAR: return 2;        // radar y lista
         default: return 1;
     }
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -1143,6 +1241,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_ROT: pRot(d, c, title, right); break;
         case P_WIND: pWind(d, c, title, right); break;
         case P_RADAR: case P_AIS: pRadar(d, c, title, right); break;
+        case P_APRSRADAR: pAprsRadar(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

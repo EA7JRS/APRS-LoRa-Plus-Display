@@ -73,9 +73,16 @@ static std::vector<int> visible() {
         while (i < v.size() && v[i] != P_WX) i++;
         v.insert(i < v.size() ? v.begin() + i + 1 : v.end(), P_WIND);
     }
-    // radar AIS propio, tras STATIONS (o MAIN), si hay blancos y el modo del tracker no tiene ya su pagina AIS (que se dibuja igual)
-    if (indexOf(v, P_AIS) < 0 && (aisCount(ctx) > 0 || page == P_RADAR)) {
+    // radar APRS propio, tras STATIONS (o MAIN), si hay estaciones con posicion y la nuestra
+    if (aprsCount(ctx) > 0 || page == P_APRSRADAR) {
         int i = indexOf(v, P_LIST);
+        if (i < 0) i = indexOf(v, P_MAIN);
+        v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_APRSRADAR);
+    }
+    // radar AIS propio, tras el APRS (o STATIONS, o MAIN), si hay blancos y el modo del tracker no tiene ya su pagina AIS (que se dibuja igual)
+    if (indexOf(v, P_AIS) < 0 && (aisCount(ctx) > 0 || page == P_RADAR)) {
+        int i = indexOf(v, P_APRSRADAR);
+        if (i < 0) i = indexOf(v, P_LIST);
         if (i < 0) i = indexOf(v, P_MAIN);
         v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_RADAR);
     }
@@ -540,7 +547,7 @@ void hide() {
 
 bool active() { return on; }
 bool startPending() { const bool p = pending; pending = false; return p; }
-bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN); }
+bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN || page == P_APRSRADAR); }
 bool wantsMsgs() { return on && page == P_MSG; }
 bool wantsAis() { return on && (page == P_RADAR || page == P_AIS); }
 bool wantsTides() { return on && page == P_CLOCK && sub == 3; }

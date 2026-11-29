@@ -15,6 +15,7 @@ int main() {
     using namespace tf;
     EQ(pageTitle(P_MAIN), "MAIN"); EQ(pageTitle(P_WX), "TELEMETRY"); EQ(pageTitle(P_RTTY), "RTTY"); EQ(pageTitle(99), ""); EQ(pageTitle(P_WIND), "WIND"); EQ(pageTitle(P_RADAR), "AIS RADAR");
     CHECK(radarRange(0) == 0.75); CHECK(radarRange(0.7) == 1.5); CHECK(radarRange(2.5) == 3); CHECK(radarRange(100) == 48);
+    EQ(pageTitle(P_APRSRADAR), "APRS RADAR"); CHECK(aprsRange(0) == 1); CHECK(aprsRange(4.6) == 10); CHECK(aprsRange(33) == 50); CHECK(aprsRange(5000) == 1000);
     // Maidenhead: Granada (como el tracker), Madrid y el antimeridiano
     EQ(locator(37.191512, -3.936701, 6), "IM87ae"); EQ(locator(37.191512, -3.936701, 8), "IM87ae75");
     EQ(locator(40.4168, -3.7038, 4), "IN80"); EQ(locator(-33.8688, 151.2093, 6), "QF56od"); EQ(locator(91, 0), "");

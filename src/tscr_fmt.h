@@ -17,10 +17,13 @@ enum Page : int {
     P_LINK, P_BOARD, P_TEAM, P_FM, P_BCAST, P_AIS, P_SSDV, P_RTTY, P_COUNT,
     P_WIND = 30,          // propia de la pantalla: rosa de viento (como el instrumento de viento del plotter), tras TELEMETRY
     P_RADAR = 31,         // propia de la pantalla: radar AIS (como el del plotter), tras STATIONS, si hay blancos
+    P_APRSRADAR = 32,     // propia de la pantalla: radar APRS (estaciones oidas con posicion), tras STATIONS
 };
 const char* pageTitle(int p);                 // "MAIN", "MESSAGES"... como en el tracker
 // Alcance del radar AIS (millas): el menor de 0,75 / 1,5 / 3 / 6 / 12 / 24 / 48 que abarca la distancia (con un 10 % de margen)
 double radarRange(double nm);
+// Alcance del radar APRS (en la unidad de distancia): 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 / 500 / 1000, con un 10 % de margen
+double aprsRange(double d);
 
 enum Units : int { U_METRIC, U_IMPERIAL, U_NAUTICAL };
 enum Coord : int { C_DD, C_DDM, C_DMS };

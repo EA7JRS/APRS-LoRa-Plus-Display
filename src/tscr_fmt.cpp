@@ -16,9 +16,15 @@ const char* pageTitle(int p) {
         "COMPASS", "ALTIMETER", "TELEMETRY", "CLOCK", "LORA", "SYSTEM", "GROUP", "FM", "BCAST", "AIS", "SSDV", "RTTY"};
     if (p == P_WIND) return "WIND";
     if (p == P_RADAR) return "AIS RADAR";
+    if (p == P_APRSRADAR) return "APRS RADAR";
     return p >= 0 && p < P_COUNT ? T[p] : "";
 }
 
+double aprsRange(double d) {
+    static const double R[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
+    for (double r : R) if (d * 1.1 <= r) return r;
+    return 1000;
+}
 double radarRange(double nm) {
     static const double R[] = {0.75, 1.5, 3, 6, 12, 24, 48};
     for (double r : R) if (nm * 1.1 <= r) return r;

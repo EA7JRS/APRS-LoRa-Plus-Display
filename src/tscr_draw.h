@@ -87,7 +87,8 @@ int subViews(int page, const Ctx& c);                                      // cu
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);
 bool nativePage(int page);
 bool windAvailable(const Ctx& c);
-int aisCount(const Ctx& c);                                               // blancos AIS (red propia + tracker) para el radar                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
+int aisCount(const Ctx& c);
+int aprsCount(const Ctx& c);                                              // estaciones APRS con posicion (y la nuestra)                                               // blancos AIS (red propia + tracker) para el radar                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);
