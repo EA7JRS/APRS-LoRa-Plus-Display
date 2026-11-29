@@ -139,11 +139,14 @@ const std::vector<Known>& known() {
     return v;
 }
 
+// Tramas AX.25: "FSK" (G3RUH 9600 de las placas LoRa y de la T-TWR) y "APRS" (AFSK 1200 de la T-TWR)
+bool isAx25Kind(const std::string& kind) { return kind == "FSK" || kind == "APRS" || kind == "AFSK"; }
+
 Result decode(const std::string& kind, uint32_t norad, const uint8_t* d, size_t n) {
     Result r;
     const uint8_t* pay = d;
     size_t pn = n;
-    if (kind == "FSK") {
+    if (isAx25Kind(kind)) {
         const Ax25 a = parseAx25(d, n);
         if (a.ok) {
             r.decoder = "AX.25";

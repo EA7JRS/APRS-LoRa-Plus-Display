@@ -36,6 +36,7 @@ struct Result {
 };
 
 // kind: "FSK" (AX.25) o "LoRa"; norad: el satelite que se escuchaba (0 = sin dato)
+bool isAx25Kind(const std::string& kind);   // "FSK" (G3RUH 9600) o "APRS" / "AFSK" (AFSK 1200 de la T-TWR): trama AX.25
 Result decode(const std::string& kind, uint32_t norad, const uint8_t* d, size_t n);
 
 // Volcado hexadecimal: "0000  C0 FF 12 ...  |..A.|", 'per' bytes por linea (8 o 16)

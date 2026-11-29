@@ -989,7 +989,7 @@ static void pSatFrame(const D& d, const Ctx& c) {
     const lv_font_t* mf = SZ == Size::S ? F.lab : F.mono;
     for (const satdec::Field& x : r.fields) ls.push_back({x.name, x.value + (x.unit.empty() ? "" : " " + x.unit), col::TEXT, F.txt});
     if (!r.text.empty()) for (const std::string& t : wrapLines(r.text, F.txt, d.w - 4)) ls.push_back({"", t, col::GREEN, F.txt});
-    const satdec::Ax25 a = f.k == "FSK" ? satdec::parseAx25(f.d.data(), f.d.size()) : satdec::Ax25{};
+    const satdec::Ax25 a = satdec::isAx25Kind(f.k) ? satdec::parseAx25(f.d.data(), f.d.size()) : satdec::Ax25{};
     const size_t at = a.ok ? a.infoAt : 0;
     int per = 16;                                                   // bytes por linea: los que quepan
     while (per > 4 && textW((std::string("0000 ") + std::string(per * 3 + 2 + per, '0')).c_str(), mf) > d.w - 4) per -= 2;

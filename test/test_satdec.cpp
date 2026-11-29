@@ -45,6 +45,8 @@ int main() {
         satdec::Result r = satdec::decode("FSK", 25544, f.data(), f.size());
         CHECK(r.decoder == "AX.25" && field(r, "From") == "EA7JRS-9" && field(r, "Via") == "ARISS*" && field(r, "Frame") == "UI F0");
         CHECK(r.text == "hello" && field(r, "Length") == "5" && !r.known);
+        satdec::Result ra = satdec::decode("APRS", 25544, f.data(), f.size());     // AFSK 1200 de la T-TWR
+        CHECK(ra.decoder == "AX.25" && field(ra, "From") == "EA7JRS-9" && satdec::isAx25Kind("FSK") && !satdec::isAx25Kind("LoRa"));
     }
     // trama I (con PID) y trama S (sin PID)
     {
