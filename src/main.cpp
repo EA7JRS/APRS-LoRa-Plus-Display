@@ -324,6 +324,7 @@ void loop() {
         if (millis() - ts > 200) { ts = millis(); snd::loop(model, bat, chg); }
     }
     watch::loop();
+    tscr::tick();
     lv_timer_handler();
     // pila libre de loop() (lo minimo que ha quedado), cada minuto por el puerto serie
     static uint32_t ts = 0;

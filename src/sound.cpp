@@ -19,7 +19,7 @@
 
 namespace snd {
 
-static int sMode = 1, sVol = 80;
+static int sMode = 2, sVol = 80;
 static uint32_t alertMs = 0;
 
 #if defined(BOARD_AMOLED206)
@@ -107,7 +107,7 @@ bool available() { return ready; }
 void begin() {
     Preferences p;
     p.begin("display", true);
-    sMode = p.getInt("snd", 1);
+    sMode = p.getInt("snd", 2);                                   // como el tracker: campanas APRS de serie (notification.bellRings)
     sVol = p.getInt("vol", 80);
     p.end();
     pinMode(PIN_PA, OUTPUT); digitalWrite(PIN_PA, LOW);
@@ -167,7 +167,7 @@ void loop(const proto::Model& m, int batteryPct, bool charging) {
     }
     if (m.leds.unread > lastUnread) alert(tones::MESSAGE);
     lastUnread = m.leds.unread;
-    if (m.leds.emg && now - lastAlarm > 3000) { lastAlarm = now; alert(tones::ALARM); }   // mientras suene en el tracker
+    if (m.leds.emg && now - lastAlarm >= 2500) { lastAlarm = now; alert(tones::ALARM); }  // cada 2,5 s mientras suene en el tracker (ALARM_BEEP_MS)
     if (m.eai.ok) {
         if (m.eai.sos == 1 && m.eai.left != lastLeft) alert(tones::COUNTDOWN);           // cuenta atras del SOS
         if (m.eai.sos == 2 && lastSos != 2) alert(tones::ALARM);

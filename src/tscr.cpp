@@ -117,6 +117,51 @@ static void areaDraw(lv_event_t* e) {
     lv_obj_invalidate(hdr);
 }
 
+// Luces del tracker como en la banda A de la app (eventos rf y led; FM de la T-TWR: ptt y busy): TX rojo, RX verde,
+// MSG ambar (1 s cada 5 s, como su LED) y EMG rojo parpadeando (con aro blanco si lleva el destello)
+struct Lights { bool tx, rx, msg, emg, halo; };
+static Lights lights() {
+    Lights l{};
+    if (trk::state() != trk::State::Linked) return l;
+    const uint32_t now = nowMs();
+    l.tx = (M->rf.txSinceMs && now - M->rf.txSinceMs < 15000) || (M->fm.ok && M->fm.ptt);
+    l.rx = !l.tx && ((M->rf.rxAtMs && now - M->rf.rxAtMs < 600) || (M->fm.ok && M->fm.busy));
+    l.msg = M->leds.ok && M->leds.msg && now % 5000 < 1000;
+    l.emg = M->leds.ok && M->leds.emg && now % 500 < 250;
+    l.halo = M->leds.flash;
+    return l;
+}
+static bool lightsBusy() {                                          // hay que repintar la cabecera a menudo
+    if (trk::state() != trk::State::Linked) return false;
+    const uint32_t now = nowMs();
+    return (M->rf.rxAtMs && now - M->rf.rxAtMs < 800) || (M->leds.ok && (M->leds.msg || M->leds.emg)) || (M->rf.txSinceMs && now - M->rf.txSinceMs < 16000);
+}
+// Devuelve el ancho usado. S: cuatro puntos en 2 x 2; M y P: punto con su letrero debajo (como RadioLed de la app)
+static int drawLights(const D& d, int x, uint32_t onHead) {
+    const Lights l = lights();
+    const struct { const char* n; bool on; uint32_t c; bool halo; } L[] = {
+        {"TX", l.tx, 0xFF5A5A, false}, {"RX", l.rx, 0x3CE68A, false}, {"MSG", l.msg, 0xFFB347, false}, {"EMG", l.emg, 0xFF5A5A, l.halo}};
+    const uint32_t off = nightPalette() ? col::FAINT : 0x0E3A4F;
+    if (SZ == Size::S) {
+        const int r = 3, g = 9, y0 = d.h / 2 - g / 2;
+        for (int i = 0; i < 4; i++) {
+            const int cx = x + r + (i % 2) * g, cy = y0 + (i / 2) * g;
+            d.disc(cx, cy, r + 1, L[i].on ? L[i].c : off);
+        }
+        return g + 2 * r + 2;
+    }
+    const int r = SZ == Size::P ? 6 : 4, w = textW("MSG", F.lab) + 4;
+    const int dy = (d.h - (2 * r + lineH(F.lab))) / 2 + r;
+    for (int i = 0; i < 4; i++) {
+        const int cx = x + i * w + w / 2;
+        if (L[i].on) d.disc(cx, dy, r + 3, (L[i].c & 0xFEFEFE) >> 1 | 0x101010);   // halo suave
+        d.disc(cx, dy, r, L[i].on ? L[i].c : off);
+        if (L[i].on && L[i].halo) d.arc(cx, dy, r + 1, 2, 0xFFFFFF);
+        d.text(cx, dy + r + 1, L[i].n, F.lab, L[i].on ? onHead : off, CENTER);
+    }
+    return 4 * w;
+}
+
 static void hdrDraw(lv_event_t* e) {
     lv_area_t a;
     lv_obj_get_coords(hdr, &a);
@@ -139,12 +184,17 @@ static void hdrDraw(lv_event_t* e) {
     battery(d, pad, (d.h - bh) / 2, bw, bh, pct, usb, false);
     std::string bt = usb ? "USB" : pct >= 0 ? std::to_string(pct) + "%" : "";
     d.text(pad + bw + 4, ty, bt, F.bold, onHead);
+    const int lx = pad + bw + 4 + textW("100%", F.bold) + (SZ == Size::S ? 4 : 8);
+    const int left = lx + drawLights(d, lx, onHead) + 6;            // luces TX RX MSG EMG tras la bateria
     std::string t = linked ? (title.empty() ? pageTitle(page) : title) : trk::stateText();
     for (char& ch : t) ch = (char)toupper((unsigned char)ch);
     std::string r = sos ? "SOS" : right;
-    const int rw = r.empty() ? 0 : textW(r.c_str(), F.bold);
-    const int side = pad + bw + 4 + textW("100%", F.bold) + 6;
-    d.text(d.w / 2, ty, t, F.bold, onHead, CENTER, d.w - 2 * (side > rw + pad ? side : rw + pad) - 4);
+    const int rw = r.empty() ? 0 : textW(r.c_str(), F.bold) + pad + 6;
+    // el titulo, centrado en la pantalla si cabe; si no, en el hueco entre las luces y la etiqueta de la derecha
+    const int tw = textW(t.c_str(), F.bold);
+    int cx = d.w / 2;
+    if (cx - tw / 2 < left || cx + tw / 2 > d.w - rw) cx = (left + d.w - rw) / 2;
+    d.text(cx, ty, t, F.bold, onHead, CENTER, d.w - rw - left);
     if (!r.empty()) d.text(d.w - pad, ty, r, F.bold, onHead, RIGHT);
 }
 
@@ -651,6 +701,12 @@ bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 static bool manualOn() { return manOn; }
 void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }
 void okKey() { closeMenu(nullptr); onOk(nullptr); }
+void tick() {                                                        // luces de la cabecera: repintar cada 100 ms mientras se muevan
+    if (!on || !hdr || !M || !lightsBusy()) return;
+    static uint32_t hl = 0;
+    const uint32_t now = nowMs();
+    if (now - hl >= 100) { hl = now; lv_obj_invalidate(hdr); }
+}
 void keyOk() { onOk(nullptr); }                                     // boton fisico: como OK (otra vez cierra el menu)
 void keyNext() { if (menu) { closeMenu(nullptr); return; } step(+1); }
 void goPage(int p) { setPage(p); }

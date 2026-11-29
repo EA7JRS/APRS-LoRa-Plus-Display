@@ -33,6 +33,7 @@ void hide();                    // vuelve a las pestanas
 bool active();
 bool startPending();            // hay que abrirla al acabar la bienvenida (la llama ui.cpp una vez)
 void update();                  // unas veces por segundo (desde ui::update)
+void tick();                    // en cada vuelta del bucle: parpadeo de las luces TX / RX / MSG / EMG de la cabecera
 bool wantsHeard();              // pagina de estaciones a la vista: refrescar heard mas a menudo
 bool wantsMsgs();
 bool wantsAis();                // radar AIS a la vista: pedir la lista AIS del tracker
