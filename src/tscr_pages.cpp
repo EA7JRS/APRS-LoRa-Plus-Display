@@ -9,6 +9,8 @@
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tides.h"
+#include "motion.h"
+#include "wind.h"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -337,6 +339,118 @@ static void pCompass(const D& d, const Ctx& c, std::string& title, std::string& 
         corner(d, false, true, "SPEED", m.gnss.ok ? speed(m.gnss.spd, v.u) : std::string("---"), F.monoL, col::TEXT);
         corner(d, true, true, "DECL", fmt("%+.1f", v.dec), F.monoL, col::TEXT);
     }
+}
+
+// ================================================================ WIND
+// Rosa de viento del instrumento de viento del plotter (APRS LoRa+ Wind): proa arriba, sectores de cenida rojo (babor) y
+// verde (estribor), aguja A (aparente, naranja) y R (real, azul), el barco en el centro. Viento de la red propia (LAN, BLE,
+// NMEA 2000 por la pasarela) o, sin el, el de internet del tracker (solo real)
+struct WindNow { bool app = false, tru = false, truAngle = false, truDir = false, computed = false, inet = false;
+                 double awa = 0, aws = 0, twa = 0, tws = 0, twd = 0; const char* src = ""; };
+static WindNow windNow(const Ctx& c) {
+    WindNow w;
+    using plotter::Key;
+    double hdg = 0, spd = 0;
+    bool haveHdg = false, haveSpd = false;
+    if (c.store) {
+        w.app = c.store->get(Key::Awa, c.now, w.awa) && c.store->get(Key::Aws, c.now, w.aws);
+        haveSpd = c.store->get(Key::Stw, c.now, spd) || c.store->get(Key::Sog, c.now, spd);
+        haveHdg = c.store->get(Key::Heading, c.now, hdg);
+        const plotter::Source so = c.store->source(w.app ? Key::Aws : Key::Tws, c.now);
+        if (so != plotter::Source::None && c.sourceName) w.src = c.sourceName(so);
+    }
+    if (!haveHdg && c.m->view.hdg != proto::NA) { hdg = c.m->view.hdg; haveHdg = true; }          // rumbo del tracker
+    else if (!haveHdg && c.m->gnss.ok && c.m->gnss.spd >= 3) { hdg = c.m->gnss.crs; haveHdg = true; }
+    if (!haveSpd && c.m->gnss.ok) { spd = c.m->gnss.spd / 1.852; haveSpd = true; }
+    if (w.app && haveSpd && haveHdg) {
+        plotter::trueWind(w.awa, w.aws, spd, hdg, w.twa, w.tws, w.twd);
+        w.tru = w.truAngle = w.truDir = w.computed = true;
+    } else if (c.store && c.store->get(Key::Tws, c.now, w.tws)) {
+        w.tru = true;
+        if (c.store->get(Key::Twd, c.now, w.twd)) { w.truDir = true; if (haveHdg) { w.twa = wrap180(w.twd - hdg); w.truAngle = true; } }
+        w.inet = c.store->source(Key::Tws, c.now) == plotter::Source::Internet;
+    } else if (c.m->sensors.net.ok && c.m->sensors.net.ws >= 0) {    // tiempo de internet que manda el tracker
+        w.tru = w.inet = true; w.tws = c.m->sensors.net.ws * 1.94384; w.src = "NET";
+        if (c.m->sensors.net.wd >= 0) { w.twd = c.m->sensors.net.wd; w.truDir = true; if (haveHdg) { w.twa = wrap180(w.twd - hdg); w.truAngle = true; } }
+    }
+    return w;
+}
+bool windAvailable(const Ctx& c) { const WindNow w = windNow(c); return w.app || w.tru; }
+
+static void rose(const D& d, int cx, int cy, int R, const WindNow& w) {
+    d.disc(cx, cy, R, col::SCREEN);
+    d.arc(cx, cy, R, 2, 0x2F5F88);
+    const int aw = R > 120 ? 12 : R > 80 ? 9 : 6;
+    d.arc(cx, cy, R - 4 - aw / 2, aw, 0xD9413A, 210, 250);         // cenida por babor (300-340 desde la proa)
+    d.arc(cx, cy, R - 4 - aw / 2, aw, 0x3FA65A, 290, 330);         // y por estribor (20-60)
+    const lv_font_t* f = R > 120 ? F.bold : F.lab;
+    const int lr = R - aw - (R > 120 ? 26 : 18);
+    for (int a = 0; a < 360; a += 30) {
+        const float t = a * (float)M_PI / 180;
+        d.text(cx + (int)(sinf(t) * lr), cy - (int)(cosf(t) * lr) - lineH(f) / 2, std::to_string(a > 180 ? 360 - a : a), f, col::TEXT, CENTER);
+    }
+    // el barco visto desde arriba, proa arriba
+    const float hw = R / 8.0f, hl = R / 3.0f;
+    const float xs[8] = {0, 0.80f, 1.0f, 0.92f, -0.92f, -1.0f, -0.80f, 0}, ys[8] = {-1.0f, -0.45f, 0.15f, 1.0f, 1.0f, 0.15f, -0.45f, -1.0f};
+    for (int i = 0; i < 7; i++) d.line(cx + xs[i] * hw, cy + ys[i] * hl, cx + xs[i + 1] * hw, cy + ys[i + 1] * hl, 2, 0xB7C8D9);
+    // si las dos agujas van juntas, cada letra se aparta hacia su lado para no pisarse
+    const bool close = w.app && w.truAngle && std::fabs(wrap180(w.awa - w.twa)) < 30;
+    const float side = close ? lineH(F.bold) * 0.55f * (wrap180(w.twa - w.awa) >= 0 ? 1 : -1) : 0;
+    auto needle = [&](double ang, uint32_t col, int width, const char* mark, float off) {
+        const float t = (float)(ang * M_PI / 180), sx = sinf(t), cyy = -cosf(t);
+        const float outer = R - 4, inner = R * 0.55f;
+        d.line(cx + sx * outer, cy + cyy * outer, cx + sx * inner, cy + cyy * inner, width, col);
+        const float mr = inner - lineH(F.bold) * 0.6f;               // la letra, en la punta de dentro (como el instrumento)
+        d.text((int)(cx + sx * mr - cyy * off), (int)(cy + cyy * mr + sx * off) - lineH(F.bold) / 2, mark, F.bold, col, CENTER);
+    };
+    if (w.truAngle) needle(w.twa, 0x4DA3FF, R > 120 ? 5 : 4, "R", side);
+    if (w.app) needle(w.awa, 0xFF9F43, R > 120 ? 7 : 5, "A", -side);
+}
+
+static void pWind(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const WindNow w = windNow(c);
+    title = "WIND";
+    right = w.src;
+    // datos: AWA, AWS, TWA, TWS (con Beaufort) y TWD
+    struct Item { const char* k; std::string v; uint32_t c; std::string sub; };
+    std::vector<Item> it;
+    it.push_back({"AWA", w.app ? fmt("%.0f\xC2\xB0%s", std::fabs(w.awa), w.awa < 0 ? " P" : " S") : std::string("--"), 0xFF9F43, ""});
+    it.push_back({"AWS kn", w.app ? fmt("%.1f", w.aws) : std::string("--"), col::TEXT, ""});
+    it.push_back({"TWA", w.truAngle ? fmt("%.0f\xC2\xB0%s", std::fabs(w.twa), w.twa < 0 ? " P" : " S") : std::string("--"), 0x4DA3FF, ""});
+    it.push_back({"TWS kn", w.tru ? fmt("%.1f", w.tws) : std::string("--"), w.inet ? col::AMBER : col::TEXT, w.tru ? fmt("F%d", plotter::beaufort(w.tws)) : ""});
+    it.push_back({"TWD", w.truDir ? fmt("%03.0f\xC2\xB0", wrap360(w.twd)) : std::string("--"), col::TEXT, w.truDir ? cardinal16(w.twd) : ""});
+    if (SZ == Size::M) {                                            // columna: la rosa a la izquierda y los cinco datos a la derecha
+        const int R = d.h / 2 - 2, cx = R + 2;
+        rose(d, cx, d.h / 2, R, w);
+        const int x = 2 * R + 14, cw = d.w - x, rh = d.h / 5;
+        for (int i = 0; i < 5; i++) {
+            d.fill(x, i * rh, cw, rh - 4, col::CARD, 6);
+            d.text(x + 8, i * rh + 2, it[i].k, F.lab, col::MUTED);
+            if (!it[i].sub.empty()) d.text(x + 8, i * rh + rh - 6 - lineH(F.lab), it[i].sub, F.lab, col::MUTED);
+            d.text(x + cw - 8, i * rh + (rh - 4 - lineH(F.monoL)) / 2, it[i].v, F.monoL, it[i].c, RIGHT);
+        }
+    } else if (SZ == Size::P) {                                     // rosa arriba y una rejilla de datos debajo
+        const int rh0 = lineH(F.monoL) + 14;
+        const int R = std::min(d.w / 2 - 4, (d.h - 3 * rh0 - 10) / 2);
+        rose(d, d.w / 2, R + 2, R, w);
+        const int y0 = 2 * R + 10, cw = (d.w - 8) / 2, rh = (d.h - y0) / 3;
+        for (int i = 0; i < 5; i++) {
+            const int x = (i % 2) * (cw + 8), y = y0 + (i / 2) * rh;
+            const int ww = i == 4 ? d.w : cw;
+            d.fill(x, y, ww, rh - 6, col::CARD, 8);
+            d.text(x + 10, y + (rh - 6) / 2 - lineH(F.lab) + (it[i].sub.empty() ? lineH(F.lab) / 2 : 0), it[i].k, F.lab, col::MUTED);
+            if (!it[i].sub.empty()) d.text(x + 10, y + (rh - 6) / 2, it[i].sub, F.lab, col::MUTED);
+            d.text(x + ww - 10, y + (rh - 6 - lineH(F.monoL)) / 2, it[i].v, F.monoL, it[i].c, RIGHT);
+        }
+    } else {                                                        // 1.69: rosa centrada y los datos en las esquinas
+        const int R = std::min(d.w, d.h) / 2 - 16;
+        rose(d, d.w / 2, d.h / 2, R, w);
+        corner(d, false, false, "AWA", it[0].v, F.mono, it[0].c);
+        corner(d, true, false, "AWS kn", it[1].v, F.mono, col::TEXT);
+        corner(d, false, true, "TWA", it[2].v, F.mono, it[2].c);
+        corner(d, true, true, "TWS kn", it[3].v, F.mono, it[3].c, it[3].sub);
+    }
+    if (!w.app && !w.tru) d.text(d.w / 2, d.h - lineH(F.lab), "No wind data (Network tab or tracker)", F.lab, col::MUTED, CENTER);
 }
 
 // ================================================================ ROTOR
@@ -798,7 +912,7 @@ int subViews(int page, const Ctx& c) {
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -813,6 +927,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_WX: pWx(d, c, title, right); break;
         case P_CLOCK: pClock(d, c, title, right); break;
         case P_ROT: pRot(d, c, title, right); break;
+        case P_WIND: pWind(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

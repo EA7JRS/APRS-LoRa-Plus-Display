@@ -83,7 +83,8 @@ struct Ctx {
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);
-bool nativePage(int page);                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
+bool nativePage(int page);
+bool windAvailable(const Ctx& c);                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);

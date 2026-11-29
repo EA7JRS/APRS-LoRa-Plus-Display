@@ -14,7 +14,8 @@ namespace tf {
 // Paginas del tracker (enum Page de pages_utils.cpp del firmware; el orden es el del protocolo "view")
 enum Page : int {
     P_MAIN, P_MSG, P_CW, P_CWB, P_WSPR, P_LRF, P_DAP, P_SAT, P_ROT, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK,
-    P_LINK, P_BOARD, P_TEAM, P_FM, P_BCAST, P_AIS, P_SSDV, P_RTTY, P_COUNT
+    P_LINK, P_BOARD, P_TEAM, P_FM, P_BCAST, P_AIS, P_SSDV, P_RTTY, P_COUNT,
+    P_WIND = 30,          // propia de la pantalla: rosa de viento (como el instrumento de viento del plotter), tras TELEMETRY
 };
 const char* pageTitle(int p);                 // "MAIN", "MESSAGES"... como en el tracker
 

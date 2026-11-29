@@ -62,9 +62,17 @@ static int64_t unixNow() {
 }
 
 // Paginas del modo de ahora (las que manda el tracker; sin "view", las de un tracker APRS)
+static void fillCtx();
 static std::vector<int> visible() {
-    if (M->view.ok && !M->view.vis.empty()) return M->view.vis;
-    return {P_MAIN, P_MSG, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK};
+    std::vector<int> v = M->view.ok && !M->view.vis.empty() ? M->view.vis : std::vector<int>{P_MAIN, P_MSG, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK};
+    fillCtx();
+    if (windAvailable(ctx) || page == P_WIND) {                     // rosa de viento propia de la pantalla, tras TELEMETRY
+                                                                    // (se queda mientras se mira aunque el viento falte un rato)
+        size_t i = 0;
+        while (i < v.size() && v[i] != P_WX) i++;
+        v.insert(i < v.size() ? v.begin() + i + 1 : v.end(), P_WIND);
+    }
+    return v;
 }
 static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.size(); i++) if (v[i] == p) return (int)i; return -1; }
 

@@ -157,7 +157,7 @@ void dial(const D& d, int cx, int cy, int R0, float up, bool hasBrg, float brg, 
         static const char* card[] = {"N", "E", "S", "W"};
         const bool letra = g % 90 == 0;
         if (!letra && R0 < 56) continue;                            // esfera pequena: solo los cardinales
-        char n[6];
+        char n[12];
         snprintf(n, sizeof n, "%d", g / 10);
         float px, py;
         at((float)g, letra ? 74.0f : 77.0f, 0, px, py);

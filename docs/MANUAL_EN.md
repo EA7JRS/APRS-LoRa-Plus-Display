@@ -90,11 +90,13 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 
 **ROTOR** (with the rotor enabled in the tracker): centred dial with the target (amber) and the rotor needle (blue), and in the corners the target azimuth and elevation, the source with its distance and the rotor position. Tapping the page opens the control: manual (azimuth ±10°, elevation ±5°; the tracker follows while the screen repeats it, until AUTO or 10 min), PARK, the source (APRS, fixed target, last heard, CW beacon, sun, moon) and the fixed target.
 
+**WIND** (the screen's own page, after TELEMETRY; only shown when there is wind): the rose of the plotter's wind instrument. Bow up, close-hauled sectors in red (port) and green (starboard), needle A (apparent, orange) and R (true, blue), and the AWA, AWS, TWA, TWS (with the Beaufort force) and TWD data. Wind comes from the screen's own network (Network tab: TCP, UDP, Signal K, the NMEA 2000 gateway); true wind is computed from the apparent wind, the speed and the heading (the tracker's if the network has none). Without an anemometer, internet wind (the screen's OpenWeatherMap or the one the tracker sends), in amber and true only.
+
 **Emergencies**: a window over any screen, also with the tabs and on the 7B / LCD-7, like the plotter's and the app's: APRS emergency beacon or message, man overboard, AIS distress and collision risk (with distance, bearing, position and text; SILENCE silences the tracker's alarm, STATION opens the station, CLOSE closes it and that station does not reopen it for 10 min) and the own emergency (SOS, EAI, man down: I'M OK and STOP).
 
 **Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 
-Pages drawn here: ROTOR, MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
+Pages drawn here: ROTOR, WIND, MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
 
 ## 5. Radio-style interface (7B v2 and LCD-7 v2)
 

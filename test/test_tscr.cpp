@@ -13,7 +13,7 @@ static int fails = 0, total = 0;
 #define EQ(a, b) do { total++; if (std::string(a) != std::string(b)) { fails++; printf("FALLA %s:%d  '%s' != '%s'\n", __FILE__, __LINE__, std::string(a).c_str(), std::string(b).c_str()); } } while (0)
 int main() {
     using namespace tf;
-    EQ(pageTitle(P_MAIN), "MAIN"); EQ(pageTitle(P_WX), "TELEMETRY"); EQ(pageTitle(P_RTTY), "RTTY"); EQ(pageTitle(99), "");
+    EQ(pageTitle(P_MAIN), "MAIN"); EQ(pageTitle(P_WX), "TELEMETRY"); EQ(pageTitle(P_RTTY), "RTTY"); EQ(pageTitle(99), ""); EQ(pageTitle(P_WIND), "WIND");
     // Maidenhead: Granada (como el tracker), Madrid y el antimeridiano
     EQ(locator(37.191512, -3.936701, 6), "IM87ae"); EQ(locator(37.191512, -3.936701, 8), "IM87ae75");
     EQ(locator(40.4168, -3.7038, 4), "IN80"); EQ(locator(-33.8688, 151.2093, 6), "QF56od"); EQ(locator(91, 0), "");

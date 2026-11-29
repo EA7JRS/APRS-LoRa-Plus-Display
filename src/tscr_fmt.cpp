@@ -14,6 +14,7 @@ const char* pageTitle(int p) {
     static const char* const T[P_COUNT] = {
         "MAIN", "MESSAGES", "MORSE", "CW BEACON", "WSPR", "LR-FHSS", "DAPNET", "SATELLITE", "ROTOR", "LAST APRS", "STATIONS", "GPS",
         "COMPASS", "ALTIMETER", "TELEMETRY", "CLOCK", "LORA", "SYSTEM", "GROUP", "FM", "BCAST", "AIS", "SSDV", "RTTY"};
+    if (p == P_WIND) return "WIND";
     return p >= 0 && p < P_COUNT ? T[p] : "";
 }
 
