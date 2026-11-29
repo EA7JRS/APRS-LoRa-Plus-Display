@@ -79,10 +79,14 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 | Gesture | What it does |
 |---|---|
 | ◀ / ▶, or swipe | Previous / next page (only those the tracker's mode has) |
-| Tap the page | Another view: LAST APRS summary / detail, GPS data / sky, TELEMETRY sensors / alerts / space weather, CLOCK clock / sun / moon. On STATIONS it opens the tapped station |
-| OK | Page menu: the same options as the tracker's long press (`actlist` / `act`) |
+| Tap the page | Another view: LAST APRS summary / detail, GPS data / sky, TELEMETRY sensors / alerts / space weather, CLOCK clock / sun / moon / tides. On STATIONS it opens the tapped station |
+| OK | Page menu: the same options as the tracker's long press (`actlist` / `act`) and, at the end, *Display theme* |
 | Hold OK | The mode's home page |
 | Tap the header | Back to the tabs |
+
+**Tides** (fourth CLOCK view, after the sun and the moon): current height and whether it is rising or falling, the day's coefficient (springs / neaps, with the plotter's `ephem`), a curve from 6 h back to 18 h ahead with high and low waters, and the next ones. Sources, in order: IHM (pending), own harmonic computation with the nearest port within 30 km (the port table is still to be filled, with TICON-3) and Open-Meteo Marine over the Network tab Wi-Fi (a model; **not for navigation**).
+
+**Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 
 Pages drawn here: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial with the bearing to the target), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
 

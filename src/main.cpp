@@ -18,6 +18,8 @@
 #include "ui.h"
 #include "tscr.h"
 #include "tsync.h"
+#include "tides_net.h"
+#include "net.h"
 #ifdef UI_RADIO
 #include "net7.h"
 #include "settings.h"
@@ -70,6 +72,21 @@ static void saveTscr(bool on) {
     Preferences p;
     p.begin("display", false);
     if (p.getBool("tscr", !on) != on) p.putBool("tscr", on);
+    p.end();
+}
+
+// Tema de la pantalla del tracker (claro / oscuro / automatico / nocturno rojo, verde o azul)
+static int loadTscrTheme() {
+    Preferences p;
+    p.begin("display", true);
+    const int v = p.getInt("tscrth", 0);
+    p.end();
+    return v;
+}
+static void saveTscrTheme(int t) {
+    Preferences p;
+    p.begin("display", false);
+    p.putInt("tscrth", t);
     p.end();
 }
 
@@ -161,7 +178,9 @@ void setup() {
     memLog("red");
     ui::begin(&model, loadTheme(), saveTheme);
 #ifdef TSCR_ENABLED
+    tscr::setThemeStore(loadTscrTheme, saveTscrTheme);
     tscr::begin(&model, loadTscr(), saveTscr);
+    tscr::setTides(&tidenet::curve(), tidenet::status);
 #endif
     memLog("interfaz");
     if (!ok) Serial.println("La placa no ha arrancado bien: revisar docs/HARDWARE.md");
@@ -262,6 +281,7 @@ void loop() {
     }
     boat::loop(millis());
     clockLoop();
+    tidenet::loop(net::status().wifi, model.gnss.ok && (model.gnss.lat != 0 || model.gnss.lon != 0), model.gnss.lat, model.gnss.lon, tscr::wantsTides());
     {                                                   // avisos oficiales de la WiFi propia (tarea aparte)
         std::vector<plotter::Alert> v;
         plotter::SpaceWx sw;

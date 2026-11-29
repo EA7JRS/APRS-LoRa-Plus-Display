@@ -11,15 +11,20 @@
 #include <string>
 #include "protocol.h"
 #include "store.h"
+#include "tides.h"
 
 namespace tscr {
 
-// Colores (los de las tintas del tracker: pages, PAL_DARK)
+// Colores (los de las tintas del tracker: PAL_DARK / PAL_LIGHT de display.cpp, que son los de la app). Cambian con el tema.
 namespace col {
-constexpr uint32_t BG = 0x131A22, CARD = 0x18222D, LINE = 0x263443, TEXT = 0xE8EEF3, MUTED = 0x9FB0BF, FAINT = 0x5C6B7A,
-                   CYAN = 0x28B5E1, AMBER = 0xFFB347, GREEN = 0x3CE68A, RED = 0xFF6B6B, YEL = 0xFFD84D, ORANGE = 0xFF9A3C,
-                   MOON = 0xF2EBD0, SHADE = 0x2B3A4A, BTN = 0x1E2A36, BTN_LINE = 0x2E3E4F;
+extern uint32_t BG, CARD, LINE, TEXT, MUTED, FAINT, CYAN, AMBER, GREEN, RED, YEL, ORANGE, MOON, SHADE, BTN, BTN_LINE, SCREEN;
 }
+// Tema: 0 automatico (claro de dia, oscuro de noche), 1 oscuro, 2 claro, 3 / 4 / 5 nocturno (tactico) rojo / verde / azul
+enum Theme : int { TH_AUTO, TH_DARK, TH_LIGHT, TH_NIGHT_RED, TH_NIGHT_GREEN, TH_NIGHT_BLUE, TH_COUNT };
+const char* themeName(int t);
+void setPalette(int t);          // t ya resuelto (sin TH_AUTO)
+bool nightPalette();              // nocturno: todo en tonos de un color sobre negro
+uint32_t ink(uint32_t c);         // color de dibujo: en nocturno, su luminosidad en el tono elegido
 
 // Tamanos de letra segun la placa (S 240, M 480 x 320, P 480 x 640)
 struct Fonts {
@@ -72,6 +77,8 @@ struct Ctx {
     const plotter::SpaceWx* netSpace = nullptr;
     const char* (*sourceName)(plotter::Source) = nullptr;
     const char* clockSrc = nullptr;   // quien puso la hora de esta pantalla (GPS, NTP, RTC)
+    const tide::Curve* tideNet = nullptr;     // mareas de Open-Meteo bajadas por la WiFi propia
+    const char* tideNetStatus = nullptr;
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);

@@ -23,7 +23,47 @@ namespace tscr {
 Size SZ = Size::S;
 Fonts F{};
 
-static lv_color_t C(uint32_t v) { return lv_color_hex(v); }
+namespace col {
+uint32_t BG, CARD, LINE, TEXT, MUTED, FAINT, CYAN, AMBER, GREEN, RED, YEL, ORANGE, MOON, SHADE, BTN, BTN_LINE, SCREEN;
+}
+static int pal = -1;
+static uint32_t hue = 0xFF2A1A;
+
+const char* themeName(int t) {
+    static const char* const N[TH_COUNT] = {"Auto", "Dark", "Light", "Night red", "Night green", "Night blue"};
+    return t >= 0 && t < TH_COUNT ? N[t] : "";
+}
+bool nightPalette() { return pal >= TH_NIGHT_RED; }
+
+uint32_t ink(uint32_t c) {
+    if (!nightPalette()) return c;
+    const int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    float l = (0.30f * r + 0.55f * g + 0.15f * b) / 255.0f;      // luminosidad
+    l = l < 0.06f ? l * 0.5f : 0.08f + 0.92f * l;                  // los fondos casi negros, se quedan negros
+    const int hr = (hue >> 16) & 255, hg = (hue >> 8) & 255, hb = hue & 255;
+    return (uint32_t)(int)(hr * l) << 16 | (uint32_t)(int)(hg * l) << 8 | (uint32_t)(int)(hb * l);
+}
+
+void setPalette(int t) {
+    pal = t;
+    using namespace col;
+    if (t == TH_LIGHT) {                                           // PAL_LIGHT del tracker
+        BG = 0xF4F7FA; CARD = 0xFFFFFF; LINE = 0xD5DEE6; TEXT = 0x131A22; MUTED = 0x5C6B7A; FAINT = 0x9AA8B6; CYAN = 0x1B8DB8;
+        AMBER = 0xB05E00; GREEN = 0x1E9E5C; RED = 0xC83A3A; YEL = 0xB89400; ORANGE = 0xC86400; MOON = 0xE8C45A; SHADE = 0x3A4654;
+        BTN = 0xE8EEF3; BTN_LINE = 0xC5D0DA; SCREEN = 0xD9E1E8;
+        return;
+    }
+    BG = 0x131A22; CARD = 0x18222D; LINE = 0x263443; TEXT = 0xE8EEF3; MUTED = 0x9FB0BF; FAINT = 0x5C6B7A; CYAN = 0x28B5E1;
+    AMBER = 0xFFB347; GREEN = 0x3CE68A; RED = 0xFF6B6B; YEL = 0xFFD84D; ORANGE = 0xFF9A3C; MOON = 0xF2EBD0; SHADE = 0x2B3A4A;
+    BTN = 0x1E2A36; BTN_LINE = 0x2E3E4F; SCREEN = 0x0B1117;
+    if (t >= TH_NIGHT_RED) {                                       // nocturno: la paleta oscura pasada a un solo color, fondo negro
+        hue = t == TH_NIGHT_RED ? 0xFF2A1A : t == TH_NIGHT_GREEN ? 0x3CFF5A : 0x3A8CFF;
+        BG = 0x000000; CARD = 0x161616; SCREEN = 0x000000; BTN = 0x101010; LINE = 0x303030; BTN_LINE = 0x484848;
+    }                                                               // (el resto se pasa al tono al dibujar: ink)
+}
+static struct PalInit { PalInit() { setPalette(TH_DARK); } } palInit;
+
+static lv_color_t C(uint32_t v) { return lv_color_hex(ink(v)); }
 
 void D::fill(int x, int y, int ww, int hh, uint32_t c, int radius, lv_opa_t opa) const {
     if (ww <= 0 || hh <= 0) return;
@@ -161,7 +201,7 @@ static uint32_t sysColor(char s) {                                  // los color
 uint32_t snrColor(int snr) { return snr >= 40 ? col::GREEN : snr >= 30 ? 0xB8E04A : snr >= 20 ? col::AMBER : snr >= 0 ? col::RED : col::FAINT; }
 
 void skyPlot(const D& d, int cx, int cy, int R, const proto::Sky& sky) {
-    d.disc(cx, cy, R, 0x0E151D);
+    d.disc(cx, cy, R, col::SCREEN);
     for (int k = 1; k <= 3; k++) d.arc(cx, cy, R * k / 3, 1, col::LINE);
     d.line(cx - R, cy, cx + R, cy, 1, col::LINE);
     d.line(cx, cy - R, cx, cy + R, 1, col::LINE);
@@ -232,6 +272,7 @@ void symbol(const D& d, int x, int y, int size, char table, char code) {
         dsc.scale_x = dsc.scale_y = (int32_t)(size * 256 / SYM);
         dsc.pivot.x = 0; dsc.pivot.y = 0;
         dsc.antialias = 1;
+        if (nightPalette()) { dsc.recolor = lv_color_hex(ink(0xE8EEF3)); dsc.recolor_opa = LV_OPA_COVER; }
         const float k = size / (float)SYM;
         lv_area_t ia;
         ia.x1 = cell.x1 - (int)std::lround((i % 16) * SYM * k);

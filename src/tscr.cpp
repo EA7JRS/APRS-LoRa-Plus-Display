@@ -10,6 +10,7 @@
 #include <lvgl.h>
 #include <ctime>
 #include <cstring>
+#include <vector>
 
 LV_FONT_DECLARE(app_cond_13)
 LV_FONT_DECLARE(app_cond_14)
@@ -51,7 +52,7 @@ static std::string title, right;
 static Ctx ctx{};
 static int hdrH, dotsH, pad;
 
-static lv_color_t C(uint32_t v) { return lv_color_hex(v); }
+static lv_color_t C(uint32_t v) { return lv_color_hex(ink(v)); }
 static uint32_t nowMs() { return lv_tick_get(); }
 
 static int64_t unixNow() {
@@ -68,9 +69,14 @@ static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.
 
 static const char* (*clockFn)() = nullptr;
 void setClockSource(const char* (*fn)()) { clockFn = fn; }
+static const tide::Curve* tideNet = nullptr;
+static const char* (*tideSt)() = nullptr;
+void setTides(const tide::Curve* net, const char* (*status)()) { tideNet = net; tideSt = status; }
 static void fillCtx() {
     ctx.m = M; ctx.now = nowMs(); ctx.ut = unixNow(); ctx.sub = sub;
     ctx.clockSrc = clockFn ? clockFn() : nullptr;
+    ctx.tideNet = tideNet;
+    ctx.tideNetStatus = tideSt ? tideSt() : nullptr;
 }
 
 // ------------------------------------------------------------------ dibujo
@@ -94,7 +100,9 @@ static void hdrDraw(lv_event_t* e) {
     d.ox = a.x1; d.oy = a.y1; d.w = lv_area_get_width(&a); d.h = lv_area_get_height(&a);
     const bool linked = trk::state() == trk::State::Linked;
     const bool sos = M->view.sos && (nowMs() / 500) % 2;
-    d.fill(0, 0, d.w, d.h, sos ? col::RED : linked ? col::CYAN : col::FAINT);
+    const bool night = nightPalette();                              // nocturno: cabecera apagada, sin la barra de color
+    const uint32_t onHead = night ? col::TEXT : col::BG;
+    d.fill(0, 0, d.w, d.h, sos ? col::RED : night ? col::CARD : linked ? col::CYAN : col::FAINT);
     const int ty = (d.h - lineH(F.bold)) / 2;
     // bateria del tracker a la izquierda (como su cabecera)
     const std::string& b = M->view.bat;
@@ -105,14 +113,14 @@ static void hdrDraw(lv_event_t* e) {
     const int bh = d.h * 2 / 5, bw = bh * 2;
     battery(d, pad, (d.h - bh) / 2, bw, bh, pct, usb, false);
     std::string bt = usb ? "USB" : pct >= 0 ? std::to_string(pct) + "%" : "";
-    d.text(pad + bw + 4, ty, bt, F.bold, col::BG);
+    d.text(pad + bw + 4, ty, bt, F.bold, onHead);
     std::string t = linked ? (title.empty() ? pageTitle(page) : title) : trk::stateText();
     for (char& ch : t) ch = (char)toupper((unsigned char)ch);
     std::string r = sos ? "SOS" : right;
     const int rw = r.empty() ? 0 : textW(r.c_str(), F.bold);
     const int side = pad + bw + 4 + textW("100%", F.bold) + 6;
-    d.text(d.w / 2, ty, t, F.bold, col::BG, CENTER, d.w - 2 * (side > rw + pad ? side : rw + pad) - 4);
-    if (!r.empty()) d.text(d.w - pad, ty, r, F.bold, col::BG, RIGHT);
+    d.text(d.w / 2, ty, t, F.bold, onHead, CENTER, d.w - 2 * (side > rw + pad ? side : rw + pad) - 4);
+    if (!r.empty()) d.text(d.w - pad, ty, r, F.bold, onHead, RIGHT);
 }
 
 static void dotsDraw(lv_event_t* e) {
@@ -145,6 +153,39 @@ static void redraw() {
     drawnSec = nowMs() / 1000;
 }
 
+struct KeyObj;
+static lv_obj_t* bgObj = nullptr;
+static void styleKey(const KeyObj& k);
+static std::vector<KeyObj>& keyList();
+// ------------------------------------------------------------------ tema
+static int themeMode = TH_AUTO, themeNow = -1;
+static int (*themeLoad)() = nullptr;
+static void (*themeSave)(int) = nullptr;
+static uint32_t themeCheckMs = 0;
+void setThemeStore(int (*load)(), void (*save)(int)) { themeLoad = load; themeSave = save; if (load) themeMode = load(); }
+
+// automatico: claro con el sol por encima del horizonte en la posicion del tracker; sin posicion, de 7 a 19 h locales
+static int resolveTheme() {
+    if (themeMode != TH_AUTO) return themeMode;
+    const int64_t t = unixNow();
+    double la, lo;
+    if (t && ownPos(*M, la, lo)) return sun(t, la, lo).alt > -0.833 ? TH_LIGHT : TH_DARK;
+    if (t) { const int h = (int)(((t + M->view.tz * 60) % 86400 + 86400) % 86400 / 3600); return h >= 7 && h < 19 ? TH_LIGHT : TH_DARK; }
+    return TH_DARK;
+}
+static void redraw();
+static void applyTheme(bool force) {
+    const int t = resolveTheme();
+    if (!force && t == themeNow) return;
+    themeNow = t;
+    setPalette(t);
+    if (!scr) return;
+    lv_obj_set_style_bg_color(scr, C(col::SCREEN), 0);
+    if (bgObj) lv_obj_set_style_bg_color(bgObj, C(col::BG), 0);
+    for (const KeyObj& k : keyList()) styleKey(k);
+    redraw();
+}
+
 // ------------------------------------------------------------------ navegacion
 static void setPage(int p) {
     if (p == page) return;
@@ -174,12 +215,36 @@ static void onAct(lv_event_t* e) {
     closeMenu(nullptr);
 }
 static void buildMenu();
+static void buildThemeMenu();
+static void onThemePick(lv_event_t* e) {
+    themeMode = (int)(intptr_t)lv_event_get_user_data(e);
+    if (themeSave) themeSave(themeMode);
+    closeMenu(nullptr);
+    applyTheme(true);
+}
+static void onThemeMenu(lv_event_t*) { closeMenu(nullptr); buildThemeMenu(); }
 static void onOk(lv_event_t*) {
     if (menu) { closeMenu(nullptr); return; }
     if (!M->actionsDone && nowMs() - actAskMs > 5000) { actAskMs = nowMs(); trk::send(proto::cmdSimple("actlist")); }
     buildMenu();
 }
-static void buildMenu() {
+static lv_obj_t* menuButton(lv_obj_t* p, const char* text, bool ok, lv_event_cb_t cb, void* ud, uint32_t color = 0) {
+    lv_obj_t* b = lv_button_create(p);
+    lv_obj_set_width(b, LV_PCT(100));
+    lv_obj_set_style_bg_color(b, C(col::BTN), 0);
+    lv_obj_set_style_border_color(b, C(color ? color : col::BTN_LINE), 0);
+    lv_obj_set_style_border_width(b, color ? 2 : 1, 0);
+    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, F.txt, 0);
+    lv_obj_set_style_text_color(l, C(ok ? col::TEXT : col::FAINT), 0);
+    if (ok && cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
+    else if (!ok) lv_obj_add_state(b, LV_STATE_DISABLED);
+    return b;
+}
+static lv_obj_t* menuPanel(const char* title) {
     menu = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(menu);
     lv_obj_set_size(menu, board::W, board::H);
@@ -198,9 +263,17 @@ static void buildMenu() {
     lv_obj_set_style_pad_row(p, pad / 2 + 2, 0);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
     lv_obj_t* t = lv_label_create(p);
-    lv_label_set_text_fmt(t, "%s", pageTitle(page));
+    lv_label_set_text(t, title);
     lv_obj_set_style_text_font(t, F.bold, 0);
     lv_obj_set_style_text_color(t, C(col::CYAN), 0);
+    return p;
+}
+static void buildThemeMenu() {
+    lv_obj_t* p = menuPanel("DISPLAY THEME");
+    for (int t = 0; t < TH_COUNT; t++) menuButton(p, themeName(t), true, onThemePick, (void*)(intptr_t)t, t == themeMode ? col::AMBER : 0);
+}
+static void buildMenu() {
+    lv_obj_t* p = menuPanel(pageTitle(page));
     const proto::ActionPage* ap = nullptr;
     for (const proto::ActionPage& a : M->actions) if (a.p == page) ap = &a;
     if (!ap) {
@@ -208,23 +281,12 @@ static void buildMenu() {
         lv_label_set_text(l, M->actionsDone ? "No options on this page" : "Loading the options...");
         lv_obj_set_style_text_font(l, F.txt, 0);
         lv_obj_set_style_text_color(l, C(col::MUTED), 0);
-    } else {
-        for (const proto::Action& a : ap->items) {
-            lv_obj_t* b = lv_button_create(p);
-            lv_obj_set_width(b, LV_PCT(100));
-            lv_obj_set_style_bg_color(b, C(col::BTN), 0);
-            lv_obj_set_style_border_color(b, C(col::BTN_LINE), 0);
-            lv_obj_set_style_border_width(b, 1, 0);
-            lv_obj_set_style_radius(b, 8, 0);
-            lv_obj_set_style_shadow_width(b, 0, 0);
-            lv_obj_t* l = lv_label_create(b);
-            lv_label_set_text(l, a.l.c_str());
-            lv_obj_set_style_text_font(l, F.txt, 0);
-            lv_obj_set_style_text_color(l, C(a.ok ? col::TEXT : col::FAINT), 0);
-            if (a.ok) lv_obj_add_event_cb(b, onAct, LV_EVENT_CLICKED, (void*)a.n.c_str());
-            else lv_obj_add_state(b, LV_STATE_DISABLED);
-        }
-    }
+    } else
+        for (const proto::Action& a : ap->items) menuButton(p, a.l.c_str(), a.ok, onAct, (void*)a.n.c_str());
+    // de la propia pantalla (no del tracker): el tema
+    static char th[40];
+    snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
+    menuButton(p, th, true, onThemeMenu, nullptr, col::CYAN);
 }
 static void rebuildMenuIfLoaded() {
     static bool had = false;
@@ -260,13 +322,20 @@ static void onGesture(lv_event_t*) {
 }
 static void onHeader(lv_event_t*) { hide(); }
 
-static lv_obj_t* key(lv_obj_t* parent, int x, int y, int w, int h, const char* sym, const char* sub, uint32_t accent, lv_event_cb_t cb, lv_event_code_t code = LV_EVENT_CLICKED) {
+struct KeyObj { lv_obj_t *b, *l, *s; const uint32_t* accent; };
+static std::vector<KeyObj> keys;
+static std::vector<KeyObj>& keyList() { return keys; }
+static void styleKey(const KeyObj& k) {
+    lv_obj_set_style_bg_color(k.b, C(col::BTN), 0);
+    lv_obj_set_style_bg_color(k.b, C(col::BTN_LINE), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(k.b, C(*k.accent), 0);
+    lv_obj_set_style_text_color(k.l, C(col::TEXT), 0);
+    if (k.s) lv_obj_set_style_text_color(k.s, C(col::MUTED), 0);
+}
+static lv_obj_t* key(lv_obj_t* parent, int x, int y, int w, int h, const char* sym, const char* sub, const uint32_t& accent, lv_event_cb_t cb, lv_event_code_t code = LV_EVENT_CLICKED) {
     lv_obj_t* b = lv_button_create(parent);
     lv_obj_set_pos(b, x, y);
     lv_obj_set_size(b, w, h);
-    lv_obj_set_style_bg_color(b, C(col::BTN), 0);
-    lv_obj_set_style_bg_color(b, C(col::BTN_LINE), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(b, C(accent), 0);
     lv_obj_set_style_border_width(b, 2, 0);
     lv_obj_set_style_radius(b, h / 5 > 14 ? 14 : h / 5, 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
@@ -275,15 +344,16 @@ static lv_obj_t* key(lv_obj_t* parent, int x, int y, int w, int h, const char* s
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_text(l, sym);
     lv_obj_set_style_text_font(l, SZ == Size::P ? F.boldL : F.bold, 0);
-    lv_obj_set_style_text_color(l, C(col::TEXT), 0);
+    lv_obj_t* s = nullptr;
     if (sub && h >= 44) {
         lv_obj_align(l, LV_ALIGN_CENTER, 0, -lineH(F.lab) / 2);
-        lv_obj_t* s = lv_label_create(b);
+        s = lv_label_create(b);
         lv_label_set_text(s, sub);
         lv_obj_set_style_text_font(s, F.lab, 0);
-        lv_obj_set_style_text_color(s, C(col::MUTED), 0);
         lv_obj_align(s, LV_ALIGN_BOTTOM_MID, 0, -2);
     } else lv_obj_center(l);
+    keys.push_back({b, l, s, &accent});
+    styleKey(keys.back());
     return b;
 }
 
@@ -313,7 +383,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
     const int keysH = SZ == Size::P ? 2 * keyH + pad : keyH;
 
     scr = lv_obj_create(nullptr);
-    lv_obj_set_style_bg_color(scr, C(0x0B1117), 0);
+    lv_obj_set_style_bg_color(scr, C(col::SCREEN), 0);
     lv_obj_set_scrollable(scr, false);
     hdr = plain(scr, 0, 0, W, hdrH);
     lv_obj_set_clickable(hdr, true);
@@ -321,6 +391,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
     lv_obj_add_event_cb(hdr, onHeader, LV_EVENT_CLICKED, nullptr);
     const int ay = hdrH + pad / 2, ah = H - ay - dotsH - keysH - pad;
     lv_obj_t* bg = plain(scr, 0, ay - pad / 2 + 2, W, ah + pad);
+    bgObj = bg;
     lv_obj_set_style_bg_color(bg, C(col::BG), 0);
     lv_obj_set_style_bg_opa(bg, LV_OPA_COVER, 0);
     area = plain(scr, pad, ay, W - 2 * pad, ah);
@@ -345,6 +416,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
         lv_obj_add_event_cb(ok, onHome, LV_EVENT_LONG_PRESSED, nullptr);
         key(scr, 3 * pad + 2 * kw, ky, kw, keyH, LV_SYMBOL_RIGHT, SZ == Size::M ? "next" : nullptr, col::CYAN, onNext);
     }
+    applyTheme(true);
 #else
     (void)model; (void)startOn; (void)save;
 #endif
@@ -384,6 +456,7 @@ bool active() { return on; }
 bool startPending() { const bool p = pending; pending = false; return p; }
 bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN); }
 bool wantsMsgs() { return on && page == P_MSG; }
+bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 void goPage(int p) { setPage(p); }
 void setSub(int s) { sub = s; redraw(); }
 
@@ -414,6 +487,7 @@ void update() {
     const std::vector<int> v = visible();
     if (!v.empty() && indexOf(v, page) < 0) onHome(nullptr);
     rebuildMenuIfLoaded();
+    if (now - themeCheckMs > 30000 || !themeCheckMs) { themeCheckMs = now; if (!menu) applyTheme(false); }   // automatico: al salir y ponerse el sol
     if (M->revision != drawnRev || now / 1000 != drawnSec || (M->view.sos && now % 1000 < 400)) redraw();
 }
 

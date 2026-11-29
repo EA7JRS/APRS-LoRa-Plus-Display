@@ -10,6 +10,7 @@
 #pragma once
 #include "protocol.h"
 #include "store.h"
+#include "tides.h"
 
 #if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(TSCR_PREVIEW)
 #define TSCR_ENABLED 1
@@ -20,7 +21,11 @@ namespace tscr {
 void begin(proto::Model* model, bool startOn, void (*save)(bool on));
 void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source));   // red propia (pestana Network)
 void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space);
-void setClockSource(const char* (*fn)());   // GPS / NTP / RTC (tsync)
+void setClockSource(const char* (*fn)());
+void setTides(const tide::Curve* net, const char* (*status)());   // Open-Meteo por la WiFi propia (tides_net)
+bool wantsTides();             // la vista de mareas esta abierta   // GPS / NTP / RTC (tsync)
+// Tema de la pantalla del tracker (0 automatico, 1 oscuro, 2 claro, 3 / 4 / 5 nocturno rojo / verde / azul): load / save en Preferences
+void setThemeStore(int (*load)(), void (*save)(int));
 void show();                    // pasa a la pantalla del tracker
 void hide();                    // vuelve a las pestanas
 bool active();

@@ -80,10 +80,14 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 | Gesto | Qué hace |
 |---|---|
 | ◀ / ▶, o deslizar | Página anterior / siguiente (solo las que tiene el modo del tracker) |
-| Tocar la página | Otra vista: LAST APRS resumen / detalle, GPS datos / cielo, TELEMETRY sensores / avisos / tiempo espacial, CLOCK reloj / sol / luna. En STATIONS abre la estación tocada |
-| OK | Menú de la página: las mismas opciones que la pulsación larga del tracker (`actlist` / `act`) |
+| Tocar la página | Otra vista: LAST APRS resumen / detalle, GPS datos / cielo, TELEMETRY sensores / avisos / tiempo espacial, CLOCK reloj / sol / luna / mareas. En STATIONS abre la estación tocada |
+| OK | Menú de la página: las mismas opciones que la pulsación larga del tracker (`actlist` / `act`) y, al final, *Display theme* |
 | Mantener OK | Página de entrada del modo |
 | Tocar la cabecera | Vuelve a las pestañas |
+
+**Mareas** (cuarta vista de CLOCK, tras el sol y la luna): altura de ahora y si sube o baja, coeficiente del día (vivas / muertas, con el `ephem` del plotter), curva de 6 h atrás a 18 h adelante con las pleamares y bajamares, y las siguientes. Fuentes, por orden: IHM (pendiente), cálculo armónico propio con el puerto más cercano a menos de 30 km (la tabla de puertos está por llenar, con TICON-3) y Open-Meteo Marine por la WiFi de la pestaña Network (modelo; **no vale para navegar**).
+
+**Tema** (*Display theme*, en el menú de OK): automático (claro con el sol arriba en la posición del tracker, oscuro de noche), oscuro, claro y nocturno / táctico en rojo, verde o azul (todo en tonos de un color sobre negro, también los símbolos y la esfera). Se recuerda.
 
 Páginas dibujadas aquí: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, con la demora al destino), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
 

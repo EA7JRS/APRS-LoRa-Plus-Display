@@ -41,6 +41,6 @@ The 7 and the 7B do not mix: with the other one's firmware, black screen.
 | Rotor | SAT / Rotor | ROTOR |
 | Official alerts | Sensors | [F] > WARNINGS |
 | Map | — | MAP |
-| Tracker screen (3.5, 2.8B, 1.69) | Tracker (◀ ▶ pages, OK menu, tap the page for another view, the header goes back) | — |
+| Tracker screen (3.5, 2.8B, 1.69) | Tracker (◀ ▶ pages, OK menu and theme, tap the page for another view, the header goes back; tides in CLOCK after the moon) | — |
 
 Rotor dial: blue = position, amber = target, green = tracker heading when moving, red = stops.

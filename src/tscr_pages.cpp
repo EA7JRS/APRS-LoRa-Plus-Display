@@ -8,6 +8,7 @@
  */
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
+#include "tides.h"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -407,7 +408,7 @@ static void pSpace(const D& d, const Ctx& c) {
     const int bw = (d.w - 16) / 3, bh = lineH(F.big) + lineH(F.lab) + 8;
     const char* nm[3] = {"G", "R", "S"};
     const int v[3] = {s.g, s.r, s.s};
-    static const uint32_t SC[6] = {col::GREEN, 0xF6EB61, 0xFFC800, 0xFF9600, 0xFF0000, 0xC80000};
+    const uint32_t SC[6] = {col::GREEN, 0xF6EB61, 0xFFC800, 0xFF9600, 0xFF0000, 0xC80000};
     for (int i = 0; i < 3; i++) {
         const int x = i * (bw + 8);
         const uint32_t bc = v[i] > 0 ? SC[v[i] > 5 ? 5 : v[i]] : col::CARD;
@@ -486,6 +487,109 @@ static void pWx(const D& d, const Ctx& c, std::string& title, std::string& right
     if (net && n.ws >= 0) r.row("WIND", fmt("%03d\xC2\xB0 %.1f m/s", n.wd < 0 ? 0 : n.wd, n.ws) + (n.wg >= 0 ? fmt(" G%.1f", n.wg) : "") + (n.place.empty() ? "" : "  " + n.place), col::MUTED);
 }
 
+// ================================================================ MAREAS (vista 4 de CLOCK, despues del sol y la luna)
+// Fuente por orden: IHM (pendiente), calculo armonico con el puerto mas cercano (TICON-3), Open-Meteo por la WiFi propia
+static const tide::Curve* tideCurve(const Ctx& c, double la, double lo, double& km) {
+    static tide::Curve harm;
+    static const tide::Station* harmSt = nullptr;
+    static int64_t harmAt = 0;
+    const tide::Station* st = tide::nearest(la, lo, 30, km);
+    if (st) {
+        if (st != harmSt || c.ut - harmAt > 600 || c.ut < harmAt) {   // se recalcula cada 10 min: de 12 h atras a 36 h adelante
+            harm = tide::predictCurve(*st, c.ut - 12 * 3600, 48, 600);
+            harmSt = st; harmAt = c.ut;
+        }
+        return &harm;
+    }
+    if (c.tideNet && c.tideNet->ok()) {
+        km = proto::distanceKm(la, lo, c.tideNet->lat, c.tideNet->lon);
+        if (km < 60) return c.tideNet;
+    }
+    return nullptr;
+}
+
+static void pTides(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    title = "TIDES";
+    right = "";
+    const int off = c.m->view.tz;
+    double la, lo, km = 0;
+    if (!ownPos(*c.m, la, lo)) { d.text(d.w / 2, d.h / 3, "No position", F.txt, col::MUTED, CENTER); return; }
+    if (!c.ut) { d.text(d.w / 2, d.h / 3, "No time", F.txt, col::MUTED, CENTER); return; }
+    const tide::Curve* cv = tideCurve(c, la, lo, km);
+    const int coef = tide::coefficient(c.ut);
+    if (!cv) {
+        Rows r(d, 0, 0, d.w, labelW());
+        r.row("COEF", fmt("%d  ", coef) + tide::coefficientName(coef), coef >= 90 ? col::AMBER : col::TEXT, F.monoL);
+        r.row("", "No tide data here", col::MUTED, F.txt);
+        r.row("", c.tideNetStatus && *c.tideNetStatus ? c.tideNetStatus : "needs Wi-Fi (Network tab) or a port in the table", col::MUTED, F.txt);
+        return;
+    }
+    right = SZ == Size::S && cv->src == tide::Source::OpenMeteo ? "WEB" : tide::sourceName(cv->src);
+    float now = 0;
+    const bool have = tide::heightAt(*cv, c.ut, now);
+    const int tr = tide::trend(*cv, c.ut);
+    // altura de ahora con su flecha, y el coeficiente a la derecha
+    int x = 0;
+    if (have) {
+        x = d.text(0, 0, fmt("%+.2f", now), F.big, col::CYAN);
+        x += d.text(x + 4, lineH(F.big) - lineH(F.bold) - 4, "m", F.bold, col::TEXT) + 10;
+        const int a = lineH(F.big) / 3, ay = lineH(F.big) / 2;
+        if (tr > 0) d.tri(x + a, ay - a, x, ay + a / 2, x + 2 * a, ay + a / 2, col::GREEN);
+        else if (tr < 0) d.tri(x + a, ay + a, x, ay - a / 2, x + 2 * a, ay - a / 2, col::AMBER);
+        d.text(x + 2 * a + 6, ay - lineH(F.lab) / 2, tr > 0 ? "rising" : tr < 0 ? "falling" : "", F.lab, col::MUTED);
+    }
+    d.text(d.w, 2, fmt("coef %d", coef), F.bold, coef >= 90 ? col::AMBER : col::TEXT, RIGHT);
+    d.text(d.w, 2 + lineH(F.bold), tide::coefficientName(coef), F.lab, col::MUTED, RIGHT);
+    // curva de 6 h atras a 18 h adelante
+    const int64_t t0 = c.ut - 6 * 3600, t1 = c.ut + 18 * 3600;
+    std::vector<tide::Extreme> ex = tide::extremes(*cv, t0, t1);
+    const int listRows = SZ == Size::P ? 4 : SZ == Size::M ? 2 : 2;
+    const int top = lineH(F.big) + 4, foot = lineH(F.lab) + 2, listH = SZ == Size::M ? 0 : listRows * (lineH(F.mono) + 2) + 4;
+    const int gw = SZ == Size::M ? d.w * 62 / 100 : d.w, gh = d.h - top - foot - listH - 4;
+    float lo_ = 1e9f, hi_ = -1e9f;
+    for (int64_t t = t0; t <= t1; t += 600) { float v; if (tide::heightAt(*cv, t, v)) { if (v < lo_) lo_ = v; if (v > hi_) hi_ = v; } }
+    if (hi_ < lo_) { d.text(0, top, "Out of the forecast", F.txt, col::MUTED); return; }
+    if (hi_ - lo_ < 0.2f) { const float m = (hi_ + lo_) / 2; lo_ = m - 0.1f; hi_ = m + 0.1f; }
+    const float pad = (hi_ - lo_) * 0.15f;
+    lo_ -= pad; hi_ += pad;
+    d.fill(0, top, gw, gh, col::CARD, 6);
+    auto X = [&](int64_t t) { return (float)(4 + (double)(t - t0) * (gw - 8) / (double)(t1 - t0)); };
+    auto Y = [&](float v) { return (float)(top + gh - 3 - (v - lo_) * (gh - 6) / (hi_ - lo_)); };
+    if (lo_ < 0 && hi_ > 0) d.line(4, Y(0), gw - 4, Y(0), 1, col::LINE);
+    float px = -1, py = 0;
+    for (int64_t t = t0; t <= t1; t += 900) {
+        float v;
+        if (!tide::heightAt(*cv, t, v)) { px = -1; continue; }
+        const float xx = X(t), yy = Y(v);
+        const int fx0 = (int)std::floor(xx), fx1 = (int)std::ceil(X(t + 900));
+        if (t + 900 <= t1) d.fill(fx0, (int)yy, fx1 - fx0, (int)(top + gh - 3 - yy), t < c.ut ? col::FAINT : col::CYAN, 0, LV_OPA_20);
+        if (px >= 0) d.line(px, py, xx, yy, SZ == Size::S ? 2 : 3, t <= c.ut ? col::MUTED : col::CYAN);
+        px = xx; py = yy;
+    }
+    d.line(X(c.ut), top + 2, X(c.ut), top + gh - 2, 2, col::AMBER);
+    if (have) d.disc((int)X(c.ut), (int)Y(now), 4, col::AMBER);
+    for (const tide::Extreme& e : ex) {                              // marcas de pleamar y bajamar con su hora
+        const int xx = (int)X(e.t), yy = (int)Y(e.h);
+        d.disc(xx, yy, 3, e.high ? col::GREEN : col::AMBER);
+        if (SZ != Size::S) d.text(xx, e.high ? yy - lineH(F.lab) - 2 : yy + 4, hhmm((int)(((e.t % 86400) + 86400) % 86400 / 60), off), F.lab, col::MUTED, CENTER);
+    }
+    d.text((int)X(c.ut) + 4, top + gh - lineH(F.lab) - 2, "now", F.lab, col::AMBER);
+    // proximas pleamares y bajamares
+    std::vector<tide::Extreme> next = tide::extremes(*cv, c.ut, cv->end());
+    Rows r(d, SZ == Size::M ? gw + 10 : 0, SZ == Size::M ? top : top + gh + 4, SZ == Size::M ? d.w - gw - 10 : d.w, SZ == Size::M ? 0 : labelW());
+    const int maxRows = SZ == Size::M ? (gh / r.rh) : listRows;
+    for (int i = 0; i < (int)next.size() && i < maxRows; i++) {
+        const tide::Extreme& e = next[i];
+        int y, mo, dd, h, mi, s;
+        civil(e.t + off * 60, y, mo, dd, h, mi, s);
+        if (SZ == Size::M) r.row("", fmt("%c %02d:%02d %+.1f", e.high ? 'H' : 'L', h, mi, e.h), e.high ? col::GREEN : col::AMBER);
+        else r.row(e.high ? "HW" : "LW", fmt("%02d:%02d %+.2fm", h, mi, e.h), e.high ? col::GREEN : col::AMBER);
+    }
+    std::string where = cv->place + (km >= 1 ? fmt("  %.0f km", km) : "");
+    if (cv->src == tide::Source::OpenMeteo) where += "  model, not for navigation";
+    d.text(0, d.h - lineH(F.lab), where, F.lab, col::FAINT, LEFT, d.w);
+}
+
 // ================================================================ CLOCK
 static const char* moonPhaseName(int p) {
     static const char* const N[8] = {"New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"};
@@ -493,6 +597,7 @@ static const char* moonPhaseName(int p) {
 }
 static void pClock(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::View& v = c.m->view;
+    if (c.sub == 3) { pTides(d, c, title, right); return; }
     title = c.sub == 1 ? "SUN" : c.sub == 2 ? "MOON" : "CLOCK";
     right = c.ut ? std::string(c.clockSrc && *c.clockSrc ? c.clockSrc : "SYS") : "NONE";
     if (!c.ut) { d.text(d.w / 2, d.h / 3, "NO TIME", F.big, col::MUTED, CENTER); d.text(d.w / 2, d.h / 3 + lineH(F.big), "waiting for GPS / RTC", F.txt, col::MUTED, CENTER); return; }
@@ -586,7 +691,7 @@ int subViews(int page, const Ctx& c) {
     switch (page) {
         case P_LAST: return 2;
         case P_GPS: return 2;
-        case P_CLOCK: return 3;
+        case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return spaceOf(c) ? 3 : 2;
         default: return 1;
     }
