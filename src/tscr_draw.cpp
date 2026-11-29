@@ -5,6 +5,7 @@
 #include "tscr_draw.h"
 #include <src/lvgl_private.h>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 extern "C" {
@@ -326,6 +327,45 @@ void sBars(const D& d, int x, int y, int w, int h, int units) {
         const uint32_t c = i < on ? (units > 9 && i == n - 1 ? col::RED : units >= 9 ? col::GREEN : col::CYAN) : col::LINE;
         d.fill(x + i * bw, y + h - bh, bw - 1, bh, c, 1);
     }
+}
+
+static const uint32_t S_COLORS[15] = {0x4FC3E0, 0x52D4C0, 0x5BDFA0, 0x72E688, 0x96EA74, 0xD4E650, 0xF2DE3E, 0xFFCF33, 0xFF9A2E,
+                                      0xFF5A3C, 0xFF4636, 0xFF3A33, 0xFF3030, 0xFF2A2A, 0xFF2424};   // los de Widgets.kt de la app
+static uint32_t mixc(uint32_t a, uint32_t b, float t) {
+    auto ch = [&](int s) { const int x = (a >> s) & 255, y = (b >> s) & 255; return (uint32_t)(int)(x + (y - x) * t + 0.5f) << s; };
+    return ch(16) | ch(8) | ch(0);
+}
+int sMeterBar(const D& d, int x, int y, int w, int v) {
+    const int lit = v < 0 ? 0 : v > 15 ? 15 : v;
+    char lab[12];
+    if (v < 0) snprintf(lab, sizeof lab, "S-");
+    else if (v <= 9) snprintf(lab, sizeof lab, "S%d", v);
+    else snprintf(lab, sizeof lab, "S9+%d", (lit - 9) * 10);
+    const lv_font_t* fr = F.monoL;
+    const lv_font_t* fl = F.lab;
+    const int readW = textW("S9+60", fr);                          // ancho fijo: la barra no baila con la lectura
+    const int k = SZ == Size::S ? 2 : SZ == Size::M ? 3 : 4;       // medidas en cuartos de dp
+    const int markH = 4 * k + 2, sH = 5 * k / 2 + 1, sHi = 13 * k / 4 + 1, gap = k > 2 ? 2 : 1;
+    const int barW = w - 8 - readW;
+    const float wsum = (float)(barW - 8), leftW = wsum * 9 / 15, rightW = wsum * 6 / 15;
+    const int bottom = y + markH, colH = markH + 1 + lineH(fl), H = colH > lineH(fr) ? colH : lineH(fr);
+    float cx[15];
+    auto seg = [&](int i, float x0, float ww, int n, int j) {
+        const float sw = (ww - gap * (n - 1)) / n, sx = x0 + j * (sw + gap);
+        const int hh = i <= 9 ? sH : sHi;
+        const uint32_t c = S_COLORS[i - 1];
+        d.fill((int)(sx + 0.5f), bottom - hh, (int)(sx + sw + 0.5f) - (int)(sx + 0.5f), hh, i <= lit ? c : mixc(col::BG, c, 0.15f), k > 2 ? 2 : 1);
+        cx[i - 1] = sx + sw / 2;
+    };
+    const float x0 = (float)x, xr = x + leftW + 8;
+    for (int i = 1; i <= 9; i++) seg(i, x0, leftW, 9, i - 1);
+    d.fill((int)(x0 + leftW + 0.5f) + 3, bottom - markH, 2, markH, mixc(col::BG, col::TEXT, 0.8f), 1);
+    for (int i = 10; i <= 15; i++) seg(i, xr, rightW, 6, i - 10);
+    static const int LI[8] = {1, 3, 5, 7, 9, 11, 13, 15};
+    static const char* const LT[8] = {"1", "3", "5", "7", "9", "+20", "+40", "+60"};
+    for (int j = 0; j < 8; j++) d.text((int)cx[LI[j] - 1], bottom + 1, LT[j], fl, j == 4 ? S_COLORS[8] : col::FAINT, CENTER);
+    d.text(x + w, y + (H - lineH(fr)) / 2, lab, fr, lit == 0 ? col::FAINT : S_COLORS[lit - 1], RIGHT);
+    return H;
 }
 
 uint32_t levelColor(int lv) { return lv >= 3 ? col::RED : lv == 2 ? col::ORANGE : lv == 1 ? col::YEL : col::MUTED; }

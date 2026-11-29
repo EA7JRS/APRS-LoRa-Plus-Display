@@ -120,6 +120,7 @@ static bool manualOn();
 static const tide::Curve* tideNet = nullptr;
 static const char* (*tideSt)() = nullptr;
 void setTides(const tide::Curve* net, const char* (*status)()) { tideNet = net; tideSt = status; }
+static int radioStepHz = 1000;                                  // paso de las teclas - / + de RADIO
 static void fillCtx() {
     ctx.m = M; ctx.now = nowMs(); ctx.ut = unixNow(); ctx.sub = sub;
     ctx.clockSrc = clockFn ? clockFn() : nullptr;
@@ -139,6 +140,9 @@ static void fillCtx() {
         ctx.radio.link = r.link; ctx.radio.freq = r.freq; ctx.radio.txFreq = r.txFreq; ctx.radio.mode = r.mode; ctx.radio.vfo = r.vfo;
         ctx.radio.ptt = r.ptt; ctx.radio.split = r.split; ctx.radio.smeter = r.smeter;
         ctx.radio.status = rcat::status();
+        const rcat::Config& rc = rcat::config();
+        ctx.radio.rig = rc.link == rcat::NET ? std::string("Hamlib rigctld") : rcat::protoName(rc.proto);
+        ctx.radio.step = radioStepHz;
     }
     const satupd::Status su = satupd::status();
     ctx.satUpdPhase = su.phase;
@@ -838,6 +842,20 @@ static void onAreaClick(lv_event_t* e) {
         if (row >= 0 && row < (int)M->heard.size()) { setLastIndex(row); setPage(P_LAST); return; }
     }
     if (page == P_ROT && M->view.rsrc >= 0) { if (!menu) buildRotorMenu(); return; }
+    if (page == P_RADIO) {                                          // teclas de la pagina, como la pantalla CAT del rotor
+        lv_point_t pt;
+        lv_indev_get_point(in, &pt);
+        lv_area_t a;
+        lv_obj_get_coords(area, &a);
+        const int id = radioHitAt(pt.x - a.x1, pt.y - a.y1);
+        if (id == 0) rcat::step(-radioStepHz);
+        else if (id == 2) rcat::step(radioStepHz);
+        else if (id == 1) radioStepHz = radioStepHz >= 10000 ? 10 : radioStepHz * 10;
+        else if (id == 3) rcat::toggleVfo();
+        else if (id >= 10 && id < 16) rcat::setMode(RADIO_MODES[id - 10]);
+        if (id >= 0) redraw();
+        return;
+    }
     fillCtx();
     if (page == P_SAT && sub >= 2) {                                // tramas: abre una; trama: sigue y al final vuelve a la lista
         if (sub == 2) {

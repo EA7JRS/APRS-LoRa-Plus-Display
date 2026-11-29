@@ -65,6 +65,10 @@ void sunIcon(const D& d, int cx, int cy, int r);
 void symbol(const D& d, int x, int y, int size, char table, char code);   // simbolo APRS de la hoja de 28 px, escalado
 void battery(const D& d, int x, int y, int w, int h, int pct, bool usb, bool charging);
 void sBars(const D& d, int x, int y, int w, int h, int units);              // barras de senal (0..9, >9 = S9+)
+// S-meter como SMeterBar de la app y la pantalla de la caja del rotor: 9 segmentos S y 6 sobre S9 con los colores IARU,
+// los apagados con el 15 % de su color, marca en S9, escala 1 3 5 7 9 / +20 +40 +60 y la lectura a la derecha.
+// v: 0..9 = S0..S9, 10..15 = S9+10..+60, < 0 sin dato. Devuelve el alto dibujado.
+int sMeterBar(const D& d, int x, int y, int w, int v);
 uint32_t snrColor(int snr);
 uint32_t levelColor(int lv);                                                // avisos: 0 info, 1 amarillo, 2 naranja, 3 rojo
 
@@ -84,6 +88,8 @@ struct RadioInfo {
     std::string mode, status;
     char vfo = 'A';
     int smeter = -1;           // 0..15 (S0..S9, S9+10..+60)
+    std::string rig;           // "Yaesu", "rigctld"...
+    int step = 1000;           // paso de las teclas - / + de la pagina (Hz)
 };
 
 struct Ctx {
@@ -125,6 +131,8 @@ void navtexOpen(int index);                                                // de
 int satFrameRowAt(const Ctx& c, int y);                                    // SATELLITE, tramas: fila tocada
 void satFrameOpen(int index);                                              // abre esa trama (0 = la mas nueva)
 int satFrameScroll();                                                      // trama: pagina siguiente; -1 = se acabo
+int radioHitAt(int x, int y);                                               // RADIO: tecla tocada (-1 ninguna; 0 -, 1 paso, 2 +, 3 A/B, 10.. modos)
+extern const char* const RADIO_MODES[6];                                    // modos de las teclas de RADIO (nombres de Hamlib)
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);

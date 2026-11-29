@@ -1886,39 +1886,99 @@ static void pText(const D& d, const Ctx& c, int page, std::string& title, std::s
 }
 
 // ================================================================ RADIO (emisora por CAT, src/radiocat.*)
+// Teclas de la pagina RADIO (la ultima dibujada), para radioHitAt
+struct RBtn { int x, y, w, h, id; };
+static RBtn rbtn[12];
+static int rbtnN = 0;
+const char* const RADIO_MODES[6] = {"LSB", "USB", "CW", "AM", "FM", "PKTUSB"};
+int radioHitAt(int x, int y) {
+    for (int i = 0; i < rbtnN; i++)
+        if (x >= rbtn[i].x && x < rbtn[i].x + rbtn[i].w && y >= rbtn[i].y && y < rbtn[i].y + rbtn[i].h) return rbtn[i].id;
+    return -1;
+}
+static std::string radioMode(const std::string& m) { return m == "PKTUSB" ? "DATA" : m.rfind("PKT", 0) == 0 ? "DATA-" + m.substr(3) : m; }
+static std::string stepName(int hz) { return hz >= 1000 ? fmt("%dk", hz / 1000) : fmt("%d", hz); }
+
+// Como la pagina CAT de la caja del rotor y la seccion Radio (CAT) de la app: tarjeta con la emisora, la frecuencia y las
+// pastillas de modo / VFO / RX-TX, el S-meter IARU y las teclas (- paso + A/B y los modos si caben)
 static void pRadio(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const RadioInfo& r = c.radio;
     title = "RADIO";
-    right = r.ptt ? "TX" : r.link ? r.mode : "";
-    if (!r.on) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "No radio CAT link", F.txt, col::MUTED, CENTER); return; }
-    int y = 0;
+    rbtnN = 0;
     const int bi = hamBandOf(r.freq);
-    std::string top = bi >= 0 ? hamBand(bi).name : std::string(r.freq ? "--" : "");
-    top += fmt("  VFO %c", r.vfo);
-    if (r.split) top += "  SPLIT";
-    d.text(0, y, top, F.lab, col::CYAN, LEFT, d.w);
-    y += lineH(F.lab);
-    if (!r.link || !r.freq) {
-        d.text(d.w / 2, y + 6, r.link ? "Reading the radio..." : "No answer from the radio", F.txt, r.link ? col::MUTED : col::AMBER, CENTER, d.w);
-        y += lineH(F.txt) + 12;
-    } else {
-        const std::string fq = fmtRadioFreq(r.freq);
-        const lv_font_t* fb = textW(fq.c_str(), F.huge) <= d.w ? F.huge : F.big;
-        d.text(d.w / 2, y, fq, fb, r.ptt ? col::RED : col::TEXT, CENTER, d.w);
-        y += lineH(fb);
-        std::string m = r.mode.empty() ? std::string("?") : r.mode;
-        if (r.split && r.txFreq) m += "  TX " + fmtRadioFreq(r.txFreq);
-        d.text(d.w / 2, y, m, F.txt, col::AMBER, CENTER, d.w);
-        y += lineH(F.txt) + 6;
-        const int sw = d.w * 2 / 3, sh = SZ == Size::S ? 16 : 24;
-        const int units = r.smeter < 0 ? 0 : r.smeter;
-        sBars(d, (d.w - sw) / 2, y, sw, sh, units);
-        y += sh + 4;
-        const std::string s = r.smeter < 0 ? std::string("S --") : r.smeter <= 9 ? fmt("S%d", r.smeter) : fmt("S9+%d", (r.smeter - 9) * 10);
-        d.text(d.w / 2, y, s, F.lab, r.smeter > 0 ? col::GREEN : col::MUTED, CENTER);
-        y += lineH(F.lab) + 4;
+    right = r.ptt ? "TX" : r.link && bi >= 0 ? hamBand(bi).name : "";
+    if (!r.on) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "No radio CAT link", F.txt, col::MUTED, CENTER); return; }
+    const bool ok = r.link && r.freq;
+    const int pad = SZ == Size::S ? 6 : 10, rad = SZ == Size::S ? 8 : 10;
+    // ---- tarjeta
+    const std::string fq = ok ? fmtRadioFreq(r.freq) : "---.---.---";
+    const int mhzW = textW("MHz", F.lab) + 6;
+    const lv_font_t* ff = textW(fq.c_str(), F.huge) + mhzW <= d.w - 2 * pad ? F.huge : F.big;
+    const int pillH = lineH(F.lab) + 4;
+    const int cardH = pad + lineH(F.lab) + lineH(ff) + pillH + pad;
+    d.fill(0, 0, d.w, cardH, col::BTN_LINE, rad);
+    d.fill(1, 1, d.w - 2, cardH - 2, col::CARD, rad - 1);
+    const int dotR = SZ == Size::S ? 4 : 5;
+    d.disc(d.w - pad - dotR, pad + lineH(F.lab) / 2, dotR, r.link ? col::GREEN : col::RED);
+    d.text(pad, pad, r.rig.empty() ? std::string("Radio") : r.rig, F.lab, col::MUTED, LEFT, d.w - 3 * pad - 2 * dotR);
+    int y = pad + lineH(F.lab);
+    const int fw = textW(fq.c_str(), ff), fx = (d.w - fw - mhzW) / 2;
+    d.text(fx, y, fq, ff, !ok ? col::MUTED : r.ptt ? col::RED : col::TEXT);
+    d.text(fx + fw + 6, y + lineH(ff) - lineH(F.lab) - lineH(ff) / 8, "MHz", F.lab, col::MUTED);
+    y += lineH(ff);
+    int px = pad;
+    auto pill = [&](const std::string& t, uint32_t bg, uint32_t fg) {
+        const int w = textW(t.c_str(), F.lab) + (SZ == Size::S ? 12 : 16);
+        if (px + w > d.w - pad) return;
+        d.fill(px, y, w, pillH, bg, pillH / 2);
+        d.text(px + w / 2, y + 2, t, F.lab, fg, CENTER);
+        px += w + 6;
+    };
+    pill(ok && !r.mode.empty() ? radioMode(r.mode) : "--", col::BTN, col::TEXT);
+    pill(std::string("VFO ") + r.vfo, col::BTN, col::TEXT);
+    pill(r.ptt ? "TX" : "RX", r.ptt ? col::RED : col::SHADE, r.ptt ? 0xFFFFFF : col::TEXT);
+    if (r.split && r.txFreq) {
+        const std::string t = "TX " + fmtRadioFreq(r.txFreq);
+        if (px + textW(t.c_str(), F.lab) <= d.w - pad) d.text(d.w - pad, y + 2, t, F.lab, r.ptt ? col::RED : col::AMBER, RIGHT);
     }
-    if (y + lineH(F.lab) <= d.h) d.text(0, d.h - lineH(F.lab), r.status, F.lab, col::MUTED, LEFT, d.w);
+    if (r.ptt) d.fill(pad, cardH - 5, d.w - 2 * pad, 3, col::RED, 1);
+    y = cardH + (SZ == Size::S ? 6 : 10);
+    // ---- S-meter
+    y += sMeterBar(d, 2, y, d.w - 4, ok ? r.smeter : -1) + (SZ == Size::S ? 6 : 10);
+    // ---- teclas
+    const int statusH = lineH(F.lab) + 2;
+    const int bh = SZ == Size::S ? 30 : SZ == Size::M ? 36 : 46, gap = SZ == Size::S ? 4 : 6;
+    auto button = [&](int x, int yy, int w, const std::string& t, int id, bool sel, const lv_font_t* f) {
+        d.fill(x, yy, w, bh, sel ? col::GREEN : col::BTN_LINE, rad);
+        if (!sel) d.fill(x + 1, yy + 1, w - 2, bh - 2, col::BTN, rad - 1);
+        d.text(x + w / 2, yy + (bh - lineH(f)) / 2, t, f, sel ? col::BG : ok ? col::TEXT : col::FAINT, CENTER, w - 4);
+        if (rbtnN < 12) rbtn[rbtnN++] = {x, yy, w, bh, id};
+    };
+    if (y + bh + statusH <= d.h) {                                 // - | paso | + | A/B
+        const int u = (d.w - 3 * gap) * 2 / 9;                     // 2 + 3 + 2 + 2 novenos
+        const int w0 = u, w1 = d.w - 3 * gap - 3 * u;
+        int x = 0;
+        button(x, y, w0, "-", 0, false, F.boldL); x += w0 + gap;
+        button(x, y, w1, "Step " + stepName(r.step), 1, false, F.txt); x += w1 + gap;
+        button(x, y, w0, "+", 2, false, F.boldL); x += w0 + gap;
+        button(x, y, d.w - x, "A / B", 3, false, F.txt);
+        y += bh + gap;
+    }
+    const int per = d.w >= 400 ? 6 : 3;
+    const int rows = per == 6 ? 1 : 2;
+    if (y + rows * bh + (rows - 1) * gap + statusH <= d.h) {      // modos
+        const int w = (d.w - (per - 1) * gap) / per;
+        for (int i = 0; i < 6; i++) {
+            const int rr = i / per, cc = i % per;
+            const std::string m = r.mode;
+            const bool sel = ok && (m == RADIO_MODES[i] || (i == 5 && m.rfind("PKT", 0) == 0));
+            button(cc * (w + gap), y + rr * (bh + gap), cc == per - 1 ? d.w - cc * (w + gap) : w, radioMode(RADIO_MODES[i]), 10 + i, sel, F.txt);
+        }
+        y += rows * (bh + gap);
+    }
+    // ---- estado del enlace
+    if (y + lineH(F.lab) <= d.h)
+        d.text(0, d.h - lineH(F.lab), r.status, F.lab, r.link ? col::MUTED : col::AMBER, LEFT, d.w);
 }
 
 // ================================================================

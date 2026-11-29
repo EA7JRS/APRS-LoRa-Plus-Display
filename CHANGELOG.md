@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- **Emisora por CAT** (Manuel, 2026-11-29: «selección de manipulador o cat de emisora, probaré con ft-891»; eligió rigctld por la WiFi y los pads del UART): página **RADIO** en la pantalla del tracker (frecuencia, banda con memoria, modo, VFO, S-metro) y su menú; pestaña Network > *Radio CAT*; consola `CAT …`. Por **rigctld** de Hamlib (todas las placas con WiFi; la FT-891 solo tiene CAT por USB: `rigctld -m 1036`) o por los **pads del UART0** (TX 43 / RX 44; 2.8B, 1.69, AMOLED 2.06), que pasan a ser del manipulador o del CAT. Motores de APRS LoRa+ Rotor (`src/rc_cat.h`, `src/rc_common.h`): Yaesu de texto y de 5 bytes, Icom CI-V, Kenwood / Elecraft, cliente rigctl. `test/test_cat.cpp` (21). Sin PTT. Sin probar con una emisora.
+- **Emisora por CAT** (Manuel, 2026-11-29: «selección de manipulador o cat de emisora, probaré con ft-891»; eligió rigctld por la WiFi y los pads del UART): página **RADIO** en la pantalla del tracker con el aspecto de la pantalla CAT de la caja del rotor y de la app (tarjeta de frecuencia con pastillas, S-metro IARU de colores, teclas − / paso / + / A-B y modos en la página) y su menú (banda con memoria, modo, VFO, enlace); pestaña Network > *Radio CAT*; consola `CAT …`. Por **rigctld** de Hamlib (todas las placas con WiFi; la FT-891 solo tiene CAT por USB: `rigctld -m 1036`) o por los **pads del UART0** (TX 43 / RX 44; 2.8B, 1.69, AMOLED 2.06), que pasan a ser del manipulador o del CAT. Motores de APRS LoRa+ Rotor (`src/rc_cat.h`, `src/rc_common.h`): Yaesu de texto y de 5 bytes, Icom CI-V, Kenwood / Elecraft, cliente rigctl. `test/test_cat.cpp` (21). Sin PTT. Sin probar con una emisora.
 
 ## 5.5.3 — 2026-11-29
 
