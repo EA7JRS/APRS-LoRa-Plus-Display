@@ -68,7 +68,7 @@ On the large screens the tabs have text on the left; on the small ones they are 
 
 ### 4.1 Tracker screen (3.5, 2.8B, 1.69 and AMOLED 2.06)
 
-In the header, after the tracker battery, its **lights** as in the app: **TX** (red, transmitting), **RX** (green, on hearing a packet), **MSG** (amber, 1 s every 5 s with unread messages) and **EMG** (blinking red during an emergency; white ring when it carries the flash). On the 1.69 they are four dots without labels.
+In the header, after the tracker battery, **two lights** with the app's rules: the **radio** one (red transmitting, green on hearing a packet) and the **alerts** one (amber 1 s every 5 s with unread messages; blinking red during an emergency, white ring when it carries the flash). The title is always centred; on the 1.69 the battery is just the icon.
 
 The tracker's pages, drawn by the screen itself at its own resolution and in colour. It is not a mirror: the tracker sends only the data the screen does not have (position, sensors, heard stations, messages, alerts, beacon and compass state: `view` command, firmware with `caps.view`). The screen provides the rest:
 

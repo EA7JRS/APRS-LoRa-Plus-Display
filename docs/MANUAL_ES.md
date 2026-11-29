@@ -69,7 +69,7 @@ En las pantallas grandes las pestañas llevan texto a la izquierda; en las peque
 
 ### 4.1 Pantalla del tracker (3.5, 2.8B, 1.69 y AMOLED 2.06)
 
-En la cabecera, tras la batería del tracker, sus **luces** como en la app: **TX** (rojo, emitiendo), **RX** (verde, al oír un paquete), **MSG** (ámbar, 1 s cada 5 s con mensajes sin leer) y **EMG** (rojo parpadeando con una emergencia; con aro blanco si lleva el destello). En la 1.69 van como cuatro puntos sin letrero.
+En la cabecera, tras la batería del tracker, **dos luces** con las reglas de la app: la de la **radio** (roja emitiendo, verde al oír un paquete) y la de **avisos** (ámbar 1 s cada 5 s con mensajes sin leer; roja parpadeando con una emergencia, con aro blanco si lleva el destello). El título va siempre centrado; en la 1.69 la batería es solo el icono.
 
 Las páginas del tracker, dibujadas por la propia pantalla a su resolución y en color. No es un espejo: el tracker manda solo los datos que la pantalla no tiene (posición, sensores, estaciones oídas, mensajes, avisos, estado de la baliza y de la brújula: orden `view`, firmware con `caps.view`). Lo demás lo pone la pantalla:
 

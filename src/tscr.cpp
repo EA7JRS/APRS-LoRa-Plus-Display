@@ -117,8 +117,8 @@ static void areaDraw(lv_event_t* e) {
     lv_obj_invalidate(hdr);
 }
 
-// Luces del tracker como en la banda A de la app (eventos rf y led; FM de la T-TWR: ptt y busy): TX rojo, RX verde,
-// MSG ambar (1 s cada 5 s, como su LED) y EMG rojo parpadeando (con aro blanco si lleva el destello)
+// Luces del tracker con las reglas de la banda A de la app (eventos rf y led; FM de la T-TWR: ptt y busy): TX, RX,
+// MSG (1 s cada 5 s, como su LED) y EMG (parpadeo 250 / 500 ms)
 struct Lights { bool tx, rx, msg, emg, halo; };
 static Lights lights() {
     Lights l{};
@@ -136,30 +136,21 @@ static bool lightsBusy() {                                          // hay que r
     const uint32_t now = nowMs();
     return (M->rf.rxAtMs && now - M->rf.rxAtMs < 800) || (M->leds.ok && (M->leds.msg || M->leds.emg)) || (M->rf.txSinceMs && now - M->rf.txSinceMs < 16000);
 }
-// Devuelve el ancho usado. S: cuatro puntos en 2 x 2; M y P: punto con su letrero debajo (como RadioLed de la app)
-static int drawLights(const D& d, int x, uint32_t onHead) {
+// Dos luces sin letrero (devuelve el ancho usado): la de la radio, roja emitiendo y verde al oir; la de avisos, ambar con
+// mensajes sin leer y roja parpadeando con una emergencia (aro blanco si lleva el destello)
+static int drawLights(const D& d, int x, uint32_t) {
     const Lights l = lights();
-    const struct { const char* n; bool on; uint32_t c; bool halo; } L[] = {
-        {"TX", l.tx, 0xFF5A5A, false}, {"RX", l.rx, 0x3CE68A, false}, {"MSG", l.msg, 0xFFB347, false}, {"EMG", l.emg, 0xFF5A5A, l.halo}};
     const uint32_t off = nightPalette() ? col::FAINT : 0x0E3A4F;
-    if (SZ == Size::S) {
-        const int r = 3, g = 9, y0 = d.h / 2 - g / 2;
-        for (int i = 0; i < 4; i++) {
-            const int cx = x + r + (i % 2) * g, cy = y0 + (i / 2) * g;
-            d.disc(cx, cy, r + 1, L[i].on ? L[i].c : off);
-        }
-        return g + 2 * r + 2;
-    }
-    const int r = SZ == Size::P ? 6 : 4, w = textW("MSG", F.lab) + 4;
-    const int dy = (d.h - (2 * r + lineH(F.lab))) / 2 + r;
-    for (int i = 0; i < 4; i++) {
-        const int cx = x + i * w + w / 2;
-        if (L[i].on) d.disc(cx, dy, r + 3, (L[i].c & 0xFEFEFE) >> 1 | 0x101010);   // halo suave
-        d.disc(cx, dy, r, L[i].on ? L[i].c : off);
-        if (L[i].on && L[i].halo) d.arc(cx, dy, r + 1, 2, 0xFFFFFF);
-        d.text(cx, dy + r + 1, L[i].n, F.lab, L[i].on ? onHead : off, CENTER);
-    }
-    return 4 * w;
+    const int r = SZ == Size::S ? 4 : SZ == Size::P ? 7 : 5, g = 2 * r + (SZ == Size::S ? 4 : 6), cy = d.h / 2;
+    const bool radioOn = l.tx || l.rx, alertOn = l.emg || l.msg;
+    const uint32_t radio = l.tx ? 0xFF5A5A : 0x3CE68A, alert = l.emg ? 0xFF5A5A : 0xFFB347;
+    const int c1 = x + r, c2 = x + r + g;
+    if (radioOn) d.disc(c1, cy, r + 2, (radio & 0xFEFEFE) >> 1 | 0x101010);
+    d.disc(c1, cy, r, radioOn ? radio : off);
+    if (alertOn) d.disc(c2, cy, r + 2, (alert & 0xFEFEFE) >> 1 | 0x101010);
+    d.disc(c2, cy, r, alertOn ? alert : off);
+    if (l.emg && l.halo) d.arc(c2, cy, r + 1, 2, 0xFFFFFF);
+    return g + 2 * r;
 }
 
 static void hdrDraw(lv_event_t* e) {
@@ -183,18 +174,19 @@ static void hdrDraw(lv_event_t* e) {
     const int bh = d.h * 2 / 5, bw = bh * 2;
     battery(d, pad, (d.h - bh) / 2, bw, bh, pct, usb, false);
     std::string bt = usb ? "USB" : pct >= 0 ? std::to_string(pct) + "%" : "";
-    d.text(pad + bw + 4, ty, bt, F.bold, onHead);
-    const int lx = pad + bw + 4 + textW("100%", F.bold) + (SZ == Size::S ? 4 : 8);
-    const int left = lx + drawLights(d, lx, onHead) + 6;            // luces TX RX MSG EMG tras la bateria
+    int lx = pad + bw + 6;
+    if (SZ != Size::S) {                                            // en la 1.69 solo el icono: el titulo necesita el sitio
+        d.text(pad + bw + 4, ty, bt, F.bold, onHead);
+        lx = pad + bw + 4 + textW("100%", F.bold) + 8;
+    }
+    const int left = lx + drawLights(d, lx, onHead) + 6;            // las dos luces tras la bateria
     std::string t = linked ? (title.empty() ? pageTitle(page) : title) : trk::stateText();
     for (char& ch : t) ch = (char)toupper((unsigned char)ch);
     std::string r = sos ? "SOS" : right;
     const int rw = r.empty() ? 0 : textW(r.c_str(), F.bold) + pad + 6;
-    // el titulo, centrado en la pantalla si cabe; si no, en el hueco entre las luces y la etiqueta de la derecha
-    const int tw = textW(t.c_str(), F.bold);
-    int cx = d.w / 2;
-    if (cx - tw / 2 < left || cx + tw / 2 > d.w - rw) cx = (left + d.w - rw) / 2;
-    d.text(cx, ty, t, F.bold, onHead, CENTER, d.w - rw - left);
+    // el titulo siempre centrado en la pantalla (se recorta si no cabe entre las luces y la etiqueta de la derecha)
+    const int side = left > rw ? left : rw;
+    d.text(d.w / 2, ty, t, F.bold, onHead, CENTER, d.w - 2 * side);
     if (!r.empty()) d.text(d.w - pad, ty, r, F.bold, onHead, RIGHT);
 }
 
