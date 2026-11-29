@@ -528,7 +528,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
     saveCb = save;
     pending = startOn;
     const int W = board::W, H = board::H;
-    SZ = W < 400 ? Size::S : H > W ? Size::P : Size::M;
+    SZ = W < 400 ? Size::S : H > W && H >= 600 ? Size::P : Size::M;   // AMOLED 2.06 (410x502): la media, con una fila de teclas
     if (SZ == Size::S) F = {&app_cond_14, &app_text_16, &app_mono_16, &app_mono_22, &app_bold_18, &app_bold_22, &app_mono_31, &app_mono_40};
     else if (SZ == Size::M) F = {&app_cond_16, &app_text_18, &app_mono_20, &app_mono_28, &app_bold_20, &app_bold_27, &app_mono_40, &app_mono_50};
     else F = {&app_cond_18, &app_text_24, &app_mono_28, &app_mono_40, &app_bold_26, &app_bold_34, &app_mono_50, &app_mono_64};

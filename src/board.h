@@ -37,8 +37,13 @@
 #define BOARD_ENV "waveshare_lcd169"
 #define BOARD_W 240
 #define BOARD_H 280
+#elif defined(BOARD_AMOLED206)    // Waveshare ESP32-S3-Touch-AMOLED-2.06: 2,06", CO5300 QSPI 410x502 en vertical, FT3168
+#define BOARD_ENV "waveshare_amoled206"
+#define BOARD_W 410
+#define BOARD_H 502
+#define BOARD_EVEN_AREAS 1        // el CO5300 quiere ventanas que empiecen en par y con ancho y alto pares
 #else
-#error "Falta la placa: -DBOARD_LCD7B, -DBOARD_LCD7, -DBOARD_LCD35, -DBOARD_LCD28B o -DBOARD_LCD169 (ver platformio.ini)"
+#error "Falta la placa: -DBOARD_LCD7B, -DBOARD_LCD7, -DBOARD_LCD35, -DBOARD_LCD28B, -DBOARD_LCD169 o -DBOARD_AMOLED206 (ver platformio.ini)"
 #endif
 
 namespace board {
@@ -65,13 +70,13 @@ int touch(int& x, int& y);
 // microSD de las placas de 7" (SPI: SCK 12, MISO 13, MOSI 11): su CS cuelga del expansor. true = seleccionada.
 bool sdSelect(bool on);
 
-// Luz de fondo, 0..100 (0 = apagada).
+// Luz de fondo, 0..100 (0 = apagada). En la AMOLED, el brillo del panel.
 void setBacklight(int percent);
 
-// Reloj propio de la placa (PCF85063 en 0x51 de las 1.69, 2.8B y 3.5): hora Unix UTC. false si no hay reloj o perdio la hora.
+// Reloj propio de la placa (PCF85063 en 0x51 de las 1.69, 2.8B, 3.5 y AMOLED 2.06): hora Unix UTC. false si no hay reloj o perdio la hora.
 bool rtcGet(int64_t& t);
 bool rtcSet(int64_t t);
-// Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5: AXP2101). -1 = sin bateria o sin dato.
+// Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5 y AMOLED 2.06: AXP2101). -1 = sin bateria o sin dato.
 int batteryPct();
 bool charging();
 }

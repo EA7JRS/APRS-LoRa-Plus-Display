@@ -13,7 +13,7 @@
 #include "aistargets.h"
 #include "tides.h"
 
-#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(TSCR_PREVIEW)
+#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206) || defined(TSCR_PREVIEW)
 #define TSCR_ENABLED 1
 #endif
 

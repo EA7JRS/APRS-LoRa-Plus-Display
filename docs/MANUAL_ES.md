@@ -21,6 +21,7 @@ Reloj OpenHamClock: [HAMCLOCK.md](HAMCLOCK.md).
 | `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 y 3.5-C (480×320) | Pestañas |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B (480×640) | Pestañas |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 (240×280) | Pestañas (iconos) |
+| `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 (410×502, AMOLED) | Pantalla del tracker (de serie) y pestañas |
 
 **La 7 y la 7B no son la misma placa**: la 7 (800×480, expansor CH422G) no arranca con el firmware de la 7B (la pantalla se
 queda negra) y al revés. Mira la serigrafía: la 7B pone «7B».
@@ -61,12 +62,12 @@ En las pantallas grandes las pestañas llevan texto a la izquierda; en las peque
 | **Messages** | Mensajes APRS del tracker y envío con el teclado táctil |
 | **Sensors** | Batería, temperatura, humedad, presión, QNH, altitud barométrica, rumbo; viento con Beaufort; tarjetas *Official alerts* y *Space weather* |
 | **SAT / Rotor** | Satélite en curso (azimut, elevación, distancia) y objetivo del rotor del tracker |
-| **Mirror** / **Tracker** | Espejo de la pantalla del tracker; en la 3.5, 2.8B y 1.69 se llama *Tracker* y abre la pantalla del tracker (apartado 4.1) |
+| **Mirror** / **Tracker** | Espejo de la pantalla del tracker; en la 3.5, 2.8B, 1.69 y AMOLED 2.06 se llama *Tracker* y abre la pantalla del tracker (apartado 4.1) |
 | **DAPNET** | Avisos recibidos por el tracker en modo DAPNET |
 | **Network** | Red local del barco, internet y avisos (apartado 6) |
 | **Settings** | PIN y dirección del tracker, olvidar emparejamiento, luz de fondo, paleta (*Theme*: la de la app o la del rotor, se aplica al reiniciar) y *Link > Clock* (hora UTC y de dónde sale) |
 
-### 4.1 Pantalla del tracker (3.5, 2.8B y 1.69)
+### 4.1 Pantalla del tracker (3.5, 2.8B, 1.69 y AMOLED 2.06)
 
 Las páginas del tracker, dibujadas por la propia pantalla a su resolución y en color. No es un espejo: el tracker manda solo los datos que la pantalla no tiene (posición, sensores, estaciones oídas, mensajes, avisos, estado de la baliza y de la brújula: orden `view`, firmware con `caps.view`). Lo demás lo pone la pantalla:
 

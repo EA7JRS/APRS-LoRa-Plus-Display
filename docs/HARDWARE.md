@@ -12,8 +12,9 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 | `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 y 3.5-C | 3,5", ST7796 SPI, 480×320 en horizontal | FT6336 | USB CDC |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B | 2,8", ST7701 RGB, 480×640 en vertical | GT911 | USB CDC |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 | 1,69", ST7789V2 SPI, 240×280 | CST816T | USB CDC |
+| `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 | 2,06", AMOLED CO5300 QSPI, 410×502 en vertical | FT3168 | USB CDC |
 
-Todas llevan ESP32-S3 con 16 MB de flash y 8 MB de PSRAM OPI. La interfaz se adapta al tamaño: grande (pestañas con texto a la izquierda), media (480×320 con texto a la izquierda, 480×640 con iconos abajo) y pequeña (iconos abajo, menos columnas en las tablas). Cada placa vive en `src/board_<placa>.cpp`; lo común (TCA9554, GT911, FT6336/CST816, panel SPI con DMA y panel RGB) en `src/board_common.*`.
+Todas llevan ESP32-S3 con 16 MB de flash y 8 MB de PSRAM OPI (la AMOLED 2.06 tiene 32 MB de flash; se usan 16). La interfaz se adapta al tamaño: grande (pestañas con texto a la izquierda), media (480×320 con texto a la izquierda, 480×640 con iconos abajo) y pequeña (iconos abajo, menos columnas en las tablas). Cada placa vive en `src/board_<placa>.cpp`; lo común (TCA9554, GT911, FT6336/CST816, panel SPI con DMA y panel RGB) en `src/board_common.*`.
 
 # Waveshare ESP32-S3-Touch-LCD-7B
 
@@ -108,4 +109,28 @@ Fuente: wiki de Waveshare (docs.waveshare.com/ESP32-S3-Touch-LCD-1.69) y ejemplo
 - Al CST816T se le quita el modo de dormir solo (registro 0xFE = 1); si no contesta se toma como «soltado».
 
 Sin verificar en la placa: el nivel de SYS_EN (la wiki solo dice que mantiene la alimentación) y la orientación del táctil.
+
+# Waveshare ESP32-S3-Touch-AMOLED-2.06
+
+ESP32-S3R8 (8 MB de PSRAM OPI) con 32 MB de flash, AMOLED de 2,06" 410×502 (CO5300 por QSPI), táctil FT3168, PMU AXP2101 con batería (MX1.25), reloj PCF85063, IMU QMI8658, audio ES8311 / ES7210, microSD por SPI. Formato de reloj de pulsera. Fuentes: wiki de Waveshare (`docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.06`) y su repositorio de ejemplos (`waveshareteam/ESP32-S3-Touch-AMOLED-2.06`: `pin_config.h`, `06_LVGL_Arduino_v9`, `Arduino_CO5300` de su copia de Arduino_GFX).
+
+## Pines
+
+| Función | Pines |
+|---|---|
+| Pantalla QSPI | SIO0…SIO3 4, 5, 6, 7; SCL 11; CS 12; RESET 8; TE 13 |
+| I2C compartido | SDA 15, SCL 14 (AXP2101 0x34, FT3168 0x38, PCF85063 0x51, QMI8658) |
+| Táctil | INT 38, RESET 9 |
+| microSD (SPI) | MOSI 1, SCK 2, MISO 3, CS 17 |
+| Audio | MCLK 16, BCLK 41, LRCK 45, DOUT 40, DIN 42, amplificador 46 |
+| Botones | BOOT 0, PWR (estado) 10 |
+| Interrupciones | RTC 39, IMU 21 |
+
+Panel: columna 22 = x 0 (la RAM del CO5300 es más ancha), órdenes 0x02 + orden, puntos 0x32 + 0x2C (como el RM690B0 de APRS LoRa+ Rotor). Arranque: SLPOUT, `FE 00`, `C4 80` (QSPI), `3A 55`, `53 20`, `63 FF`, DISPON, `51` brillo, `58 00`. Sin luz de fondo: el brillo es la orden 0x51. LVGL redondea las zonas a pares (`BOARD_EVEN_AREAS`). La interfaz usa el tamaño medio con una fila de teclas.
+
+## Sin verificar en la placa
+
+- La imagen y el desplazamiento de 22 columnas (si sale corrida o con una franja, cambiar `X_OFF` en `src/board_amoled206.cpp`).
+- El orden de los ejes del táctil (se usa tal cual, como el ejemplo de Waveshare).
+- El indicador de batería del AXP2101 (mismos registros que la 3.5).
 

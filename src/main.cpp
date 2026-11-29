@@ -60,7 +60,7 @@ static void saveTheme(int t) {
 static bool loadTscr() {
     Preferences p;
     p.begin("display", true);
-#if defined(BOARD_LCD169) || defined(BOARD_LCD28B)
+#if defined(BOARD_LCD169) || defined(BOARD_LCD28B) || defined(BOARD_AMOLED206)
     const bool v = p.getBool("tscr", true);
 #else
     const bool v = p.getBool("tscr", false);
@@ -131,6 +131,16 @@ static void readTouch(lv_indev_t*, lv_indev_data_t* data) {
 }
 
 static uint32_t tickMs() { return millis(); }
+#ifdef BOARD_EVEN_AREAS
+// Paneles AMOLED (CO5300): la zona a redibujar empieza en columna y fila pares y tiene ancho y alto pares
+static void evenArea(lv_event_t* e) {
+    lv_area_t* a = (lv_area_t*)lv_event_get_param(e);
+    a->x1 &= ~1; a->y1 &= ~1;
+    a->x2 |= 1; a->y2 |= 1;
+    if (a->x2 >= board::W) a->x2 = board::W - 1;
+    if (a->y2 >= board::H) a->y2 = board::H - 1;
+}
+#endif
 
 // RAM interna (la que piden WiFi, Bluetooth, las pilas de las tareas y el sistema) y PSRAM, por el puerto serie
 static void memLog(const char* when) {
@@ -160,6 +170,9 @@ void setup() {
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(disp, flush);
     lv_display_set_buffers(disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+#ifdef BOARD_EVEN_AREAS
+    lv_display_add_event_cb(disp, evenArea, LV_EVENT_INVALIDATE_AREA, nullptr);
+#endif
 
     lv_indev_t* indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);

@@ -11,6 +11,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later. Version **5.5.0**. Full ma
 | ESP32-S3-Touch-LCD-3.5 / 3.5-C | `waveshare_lcd35` |
 | ESP32-S3-Touch-LCD-2.8B | `waveshare_lcd28b` |
 | ESP32-S3-Touch-LCD-1.69 | `waveshare_lcd169` |
+| ESP32-S3-Touch-AMOLED-2.06 | `waveshare_amoled206` |
 
 The 7 and the 7B do not mix: with the other one's firmware, black screen.
 

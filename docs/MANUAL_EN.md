@@ -21,6 +21,7 @@ Quick start: [QUICKSTART_EN.md](QUICKSTART_EN.md). Pins and what is still unchec
 | `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 and 3.5-C (480×320) | Tabs |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B (480×640) | Tabs |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 (240×280) | Tabs (icons) |
+| `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 (410×502, AMOLED) | Tracker screen (default) and tabs |
 
 **The 7 and the 7B are different boards**: the 7 (800×480, CH422G expander) does not start with the 7B firmware (the screen
 stays black) and the other way round. Check the silkscreen: the 7B says "7B".
@@ -60,12 +61,12 @@ On the large screens the tabs have text on the left; on the small ones they are 
 | **Messages** | The tracker's APRS messages and sending with the touch keyboard |
 | **Sensors** | Battery, temperature, humidity, pressure, QNH, barometric altitude, heading; wind with Beaufort; *Official alerts* and *Space weather* cards |
 | **SAT / Rotor** | Current satellite (azimuth, elevation, range) and the tracker's rotor target |
-| **Mirror** / **Tracker** | Mirror of the tracker screen; on the 3.5, 2.8B and 1.69 it is called *Tracker* and opens the tracker screen (section 4.1) |
+| **Mirror** / **Tracker** | Mirror of the tracker screen; on the 3.5, 2.8B, 1.69 and AMOLED 2.06 it is called *Tracker* and opens the tracker screen (section 4.1) |
 | **DAPNET** | Pages received by the tracker in DAPNET mode |
 | **Network** | Boat network, internet and alerts (section 6) |
 | **Settings** | Tracker PIN and address, forget pairing, backlight, palette (*Theme*: the app's or the rotor's, applied after a restart) and *Link > Clock* (UTC time and where it comes from) |
 
-### 4.1 Tracker screen (3.5, 2.8B and 1.69)
+### 4.1 Tracker screen (3.5, 2.8B, 1.69 and AMOLED 2.06)
 
 The tracker's pages, drawn by the screen itself at its own resolution and in colour. It is not a mirror: the tracker sends only the data the screen does not have (position, sensors, heard stations, messages, alerts, beacon and compass state: `view` command, firmware with `caps.view`). The screen provides the rest:
 
