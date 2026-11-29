@@ -89,13 +89,13 @@ struct Ctx {
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);
-bool nativePage(int page);
-bool windAvailable(const Ctx& c);
-int aisCount(const Ctx& c);
-int aprsCount(const Ctx& c);
-int navtexRowAt(const Ctx& c, int y);                                     // fila de la lista NAVTEX tocada (-1 = ninguna)
-int navtexScroll(const Ctx& c, int dir);                                  // detalle: siguiente trozo del texto; -1 = se acabo (vuelve a la lista)
-void navtexOpen(int index);                                              // estaciones APRS con posicion (y la nuestra)                                               // blancos AIS (red propia + tracker) para el radar                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
+bool nativePage(int page);                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
+bool windAvailable(const Ctx& c);                                          // hay viento para la pagina WIND
+int aisCount(const Ctx& c);                                                // blancos AIS (red propia + tracker) para el radar
+int aprsCount(const Ctx& c);                                               // estaciones APRS con posicion (y la nuestra)
+int navtexRowAt(const Ctx& c, int y);                                      // fila de la lista NAVTEX tocada (-1 = ninguna)
+int navtexScroll(const Ctx& c, int dir);                                   // detalle: siguiente trozo del texto; -1 = se acabo (vuelve a la lista)
+void navtexOpen(int index);                                                // detalle de ese mensaje desde el principio
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);

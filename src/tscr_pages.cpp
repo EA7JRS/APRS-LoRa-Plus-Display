@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstring>
 #include <algorithm>
+#include <cctype>
 #include <cstdarg>
 
 LV_FONT_DECLARE(app_cond_13)
@@ -1214,7 +1215,22 @@ static void pNavtex(const D& d, const Ctx& c, std::string& title, std::string& r
         const int n = std::max(1, (d.h - y - lineH(F.lab)) / lineH(F.txt));
         if (nvScrollLine >= (int)ls.size()) nvScrollLine = 0;
         nvPerPage = n; nvTotal = (int)ls.size();
-        for (int i = nvScrollLine; i < (int)ls.size() && i < nvScrollLine + n; i++, y += lineH(F.txt)) d.text(2, y, ls[i], F.txt, col::TEXT);
+        for (int i = nvScrollLine; i < (int)ls.size() && i < nvScrollLine + n; i++, y += lineH(F.txt)) {
+            const std::string& l = ls[i];
+            // ZCZC / NNNN atenuados; avisos de temporal en ambar; la zona que abre la linea ("STRAIT:") en cian
+            if (l.rfind("ZCZC", 0) == 0 || l == "NNNN") { d.text(2, y, l, F.txt, col::MUTED); continue; }
+            const bool warn = l.find("GALE") != std::string::npos || l.find("STORM") != std::string::npos ||
+                              l.find("HURRICANE") != std::string::npos || l.find("WARNING") != std::string::npos ||
+                              l.find("TEMPORAL") != std::string::npos || l.find("AVISO") != std::string::npos;
+            const size_t colon = l.find(':');
+            bool area = colon != std::string::npos && colon > 2 && colon < 24;
+            for (size_t k = 0; area && k < colon; k++) if (!(isupper((unsigned char)l[k]) || l[k] == ' ' || l[k] == '-' || l[k] == '.')) area = false;
+            if (area) {
+                const std::string head = l.substr(0, colon + 1);
+                const int hw = d.text(2, y, head, F.txt, col::CYAN);
+                d.text(2 + hw, y, l.substr(colon + 1), F.txt, warn ? col::AMBER : col::TEXT, LEFT, d.w - 4 - hw);
+            } else d.text(2, y, l, F.txt, warn ? col::AMBER : col::TEXT);
+        }
         const int pages = ((int)ls.size() + n - 1) / n, pg = nvScrollLine / n + 1;
         d.text(d.w / 2, d.h - lineH(F.lab), pages > 1 ? fmt("%d / %d  -  tap: more", pg, pages) : std::string("tap: back to the list"), F.lab, col::MUTED, CENTER);
         return;
