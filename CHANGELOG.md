@@ -1,6 +1,8 @@
 # Changelog
 
-## Sin publicar
+## 5.5.3 — 2026-11-29
+
+Versión alineada con el tracker y la app Android 5.5.3 (la 5.5.2 de la Display no se publicó). Para la pantalla del tracker, las tramas de los satélites y el 9600 de la T-TWR hace falta el tracker 5.5.3.
 
 - **La 3.5B sustituye a la 3.5** (Manuel, 2026-11-29: «Dejamos la versión B y se retira la versión normal»): entorno nuevo `waveshare_lcd35b` para la Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C (panel AXS15231B por QSPI con el táctil en el mismo chip, `src/board_lcd35b.cpp`); se quitan el entorno `waveshare_lcd35` (ST7796 por SPI, FT6336) y su paquete de la release y del instalador web. El panel solo admite la pantalla entera desde la fila 0: LVGL dibuja lo que cambia en una copia en la PSRAM y al acabar cada cuadro se mandan las filas cambiadas por DMA. Lo demás, como en la 3.5: AXP2101, ES8311 (ahora con MCLK en GPIO44), PCF85063, QMI8658, microSD, cámara de la 3.5B-C y botones. El manipulador telegráfico de la 3.5B tiene de serie solo el GPIO43 (el 44 es el del altavoz). Sin probar en la placa.
 - **Pantalla del tracker en la 1.69, 2.8B y 3.5B** (rama `pantalla-remota`; Manuel: «todo con datos»): las páginas del tracker dibujadas por la propia pantalla a su resolución y con la paleta de la app. Sale sola al arrancar en la 1.69 y la 2.8B; en la 3.5B, desde la pestaña *Tracker*, que sustituye a *Mirror*. Navegación con ◀ / ▶ o deslizando el dedo; OK abre el menú de la página, con las opciones de la pulsación larga del tracker. Páginas propias: MAIN, MESSAGES, LAST APRS, STATIONS, GPS + cielo, COMPASS (esfera estilo sat-aprs centrada, con rumbo, demora, distancia y llegada en las esquinas), ALTIMETER con perfil, TELEMETRY + avisos + tiempo espacial, y CLOCK + sol + luna. El resto de páginas, de momento, como texto de la pantalla del tracker.

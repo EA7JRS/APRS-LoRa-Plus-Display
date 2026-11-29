@@ -37,6 +37,19 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 | Network | Datos del barco de la red local (posición, velocidad, rumbo, sonda, viento con Beaufort, aire con rocío y sensación, sol y luna, AIS con CPA) con su origen, estado de la WiFi y del servidor, y su configuración |
 | Settings | PIN del tracker, dirección del tracker, olvidar emparejamiento, luz de fondo, paleta (*Theme*), hora (*Link > Clock*) |
 
+## Pantalla del tracker (3.5B, 2.8B, 1.69 y AMOLED 2.06)
+
+En las placas pequeñas la pantalla hace de **pantalla en color del tracker**: dibuja ella sus páginas con los datos que le manda (orden `view`, tracker 5.5.3) y pone lo suyo (reloj RTC, red, batería). ◀ / ▶ o deslizar cambia de página, tocar cambia de vista, OK abre el menú de la página.
+
+| Qué | Dónde |
+|---|---|
+| MAIN, MESSAGES, LAST APRS, STATIONS, GPS con el cielo, COMPASS, ALTIMETER, TELEMETRY con HF, CLOCK con sol, luna y mareas | Las páginas del tracker |
+| APRS RADAR, AIS RADAR, WIND, NAVTEX, ROTOR con control, GM (monitor de grupo con GO TO, ping y mensajes rápidos) | Páginas propias o dibujadas aquí |
+| SATELLITE (cielo, tramas enteras con `satfr` y su decodificación AX.25 / `T#`, TLE al día por la WiFi de la pantalla), MORSE (decodificador y **manipulador** de la pantalla), DAPNET, FM, BROADCAST, SSDV (imagen recibida y foto de la cámara de la 3.5B-C) | Páginas de los modos |
+| Luces TX / RX / MSG / EMG, ventana de emergencias, sonido de los avisos, temas (automático, oscuro, claro, nocturno, táctico) | En todas |
+
+Periféricos de cada placa (batería, altavoz o zumbador, botones BOOT / PWR, IMU, microSD, cámara; en la 7B y la LCD-7, NMEA 2000 y RS485): `docs/HARDWARE.md` > *Periféricos*.
+
 ## Enlace con el tracker
 
 1. En el tracker: BLE activado (WebUI → Bluetooth) y, mejor, un *Control PIN* propio (por defecto `123456`).
@@ -83,7 +96,7 @@ Desde el instalador web del proyecto (Chrome o Edge, placa por USB): https://ea7
 
 ## Estado
 
-Versión **5.5.0**. La LCD-7 con pestañas está **probada en la placa** (pantalla, imagen y táctil). El resto compila en la CI y pasa sus pruebas en el PC, pero está **sin probar en la placa**: ver `docs/HARDWARE.md` antes del primer arranque. **La 7 y la 7B no son compatibles**: cada una necesita su firmware.
+Versión **5.5.3** (con el tracker 5.5.3). La LCD-7 con pestañas está **probada en la placa** (pantalla, imagen y táctil). El resto compila en la CI y pasa sus pruebas en el PC, pero está **sin probar en la placa**: ver `docs/HARDWARE.md` antes del primer arranque. **La 7 y la 7B no son compatibles**: cada una necesita su firmware.
 
 ## Interfaz tipo emisora (7B v2 y LCD-7 v2)
 `waveshare_lcd7b_v2` y `waveshare_lcd7_v2`: la interfaz de la app Android (radio de dos bandas, teclas [F], estaciones, mensajes, SAT, caja del rotor y CAT, DX Cluster, AIS, configuración y firmware del tracker). Necesita WiFi para el DX Cluster, el tiempo de internet, el mapa, los avisos y el firmware.
