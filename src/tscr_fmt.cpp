@@ -15,7 +15,14 @@ const char* pageTitle(int p) {
         "MAIN", "MESSAGES", "MORSE", "CW BEACON", "WSPR", "LR-FHSS", "DAPNET", "SATELLITE", "ROTOR", "LAST APRS", "STATIONS", "GPS",
         "COMPASS", "ALTIMETER", "TELEMETRY", "CLOCK", "LORA", "SYSTEM", "GROUP", "FM", "BCAST", "AIS", "SSDV", "RTTY"};
     if (p == P_WIND) return "WIND";
+    if (p == P_RADAR) return "AIS RADAR";
     return p >= 0 && p < P_COUNT ? T[p] : "";
+}
+
+double radarRange(double nm) {
+    static const double R[] = {0.75, 1.5, 3, 6, 12, 24, 48};
+    for (double r : R) if (nm * 1.1 <= r) return r;
+    return 48;
 }
 
 std::string locator(double lat, double lon, int chars) {

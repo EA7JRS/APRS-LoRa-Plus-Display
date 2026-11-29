@@ -40,6 +40,7 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | Cambiar modo | Status | [F] > MODE |
 | Rotor | SAT / Rotor | ROTOR |
 | Viento (rosa) | — | WIND (con viento en la red o de internet) |
+| Radar AIS | — | AIS RADAR (con blancos AIS; tocar = lista) |
 | Avisos oficiales | Sensors | [F] > WARNINGS |
 | Mapa | — | MAP |
 | Pantalla del tracker (3.5, 2.8B, 1.69) | Tracker (◀ ▶ páginas, OK menú y tema, tocar la página otra vista, la cabecera vuelve; mareas en CLOCK tras la luna) | — |

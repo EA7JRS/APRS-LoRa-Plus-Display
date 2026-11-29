@@ -389,6 +389,7 @@ std::string Cmd::str() const { return line(*(JsonDocument*)doc_); }
 std::string cmdSimple(const char* c) { JsonDocument d; d["c"] = c; return line(d); }
 std::string cmdSub(int s, int g, int k) { JsonDocument d; d["c"] = "sub"; d["sensors"] = s; d["gnss"] = g; if (k) d["sky"] = k; return line(d); }
 std::string cmdHeard(int from, int cnt) { JsonDocument d; d["c"] = "heard"; d["from"] = from; d["cnt"] = cnt; return line(d); }
+std::string cmdAisList(int from, int cnt) { JsonDocument d; d["c"] = "aislist"; d["from"] = from; d["cnt"] = cnt; return line(d); }
 std::string cmdMsgs(int from, int cnt) { JsonDocument d; d["c"] = "msgs"; d["from"] = from; d["cnt"] = cnt; return line(d); }
 std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack) {
     JsonDocument d; d["c"] = "msg"; d["to"] = to; d["t"] = text.substr(0, 67); d["ack"] = ack; return line(d);

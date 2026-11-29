@@ -10,6 +10,7 @@
 #pragma once
 #include "protocol.h"
 #include "store.h"
+#include "aistargets.h"
 #include "tides.h"
 
 #if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(TSCR_PREVIEW)
@@ -20,6 +21,7 @@ namespace tscr {
 // startOn: abrir al acabar la bienvenida; save: guarda la eleccion (se llama al entrar y al salir)
 void begin(proto::Model* model, bool startOn, void (*save)(bool on));
 void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source));   // red propia (pestana Network)
+void setLanAis(const plotter::AisTargets* t);                    // blancos AIS de la red propia (radar)
 void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space);
 void setClockSource(const char* (*fn)());
 void setTides(const tide::Curve* net, const char* (*status)());   // Open-Meteo por la WiFi propia (tides_net)
@@ -33,6 +35,7 @@ bool startPending();            // hay que abrirla al acabar la bienvenida (la l
 void update();                  // unas veces por segundo (desde ui::update)
 bool wantsHeard();              // pagina de estaciones a la vista: refrescar heard mas a menudo
 bool wantsMsgs();
+bool wantsAis();                // radar AIS a la vista: pedir la lista AIS del tracker
 void goPage(int page);          // para el arnes del PC
 void openStation(const std::string& call);   // LAST APRS con esa estacion (ventana de emergencia)
 void setSub(int sub);

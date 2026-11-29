@@ -174,6 +174,7 @@ int main() {
     CHECK(proto::applyEvent(m, R"J({"e":"view","p":-1,"cur":0,"vis":[0],"bm":"M"})J"));     // sin perfil: se conserva el ultimo
     CHECK(m.view.ap.size() == 3 && m.view.apAtMs == 5000 && m.view.ntx == -1 && m.view.bm == "M" && m.view.hdg == proto::NA && m.view.tla == (double)proto::NA && m.view.tc.empty());
     CHECK(proto::cmdView(13) == "{\"c\":\"view\",\"p\":13}\n" && proto::cmdSubView(2) == "{\"c\":\"sub\",\"view\":2}\n");
+    CHECK(proto::cmdAisList(0, 15) == "{\"c\":\"aislist\",\"from\":0,\"cnt\":15}\n");
 
     // tiempo espacial con lo de la vista HF
     m.now = 9000;

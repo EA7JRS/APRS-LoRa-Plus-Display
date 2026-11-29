@@ -18,6 +18,7 @@
 
 LV_FONT_DECLARE(app_cond_13)
 LV_FONT_DECLARE(app_cond_14)
+LV_FONT_DECLARE(app_cond_16)
 LV_FONT_DECLARE(app_cond_18)
 LV_FONT_DECLARE(app_bold_14)
 LV_FONT_DECLARE(app_bold_18)
@@ -461,6 +462,208 @@ static void pWind(const D& d, const Ctx& c, std::string& title, std::string& rig
     corner(d, false, true, "TWA", it[2].v, f, it[2].c, w.truDir ? "TWD " + it[4].v + " " + it[4].sub : "", col::MUTED);
     corner(d, true, true, "TWS kn", it[3].v, f, it[3].c, it[3].sub);
     if (!w.app && !w.tru) d.text(d.w / 2, d.h - lineH(F.lab), "No wind data (Network tab or tracker)", F.lab, col::MUTED, CENTER);
+}
+
+// ================================================================ AIS RADAR
+// Como el radar AIS del plotter: norte arriba, nuestra posicion en el centro, tres anillos, blancos con su vector de 6 min
+// (rojo = riesgo de abordaje, gris = perdido, amarillo = ayuda a la navegacion). Blancos de la red propia (con CPA calculado
+// aqui) y los que oye el tracker (modo AIS); el alcance se ajusta solo a los mas cercanos
+struct RTgt { uint32_t mmsi = 0; std::string name; double nm = 0, brg = 0; float sog = -1, cog = -1, cpa = -1, tcpa = -1;
+              int hdg = -1; bool danger = false, lost = false, aton = false, sar = false; };
+static std::vector<RTgt> aisTargets(const Ctx& c) {
+    std::vector<RTgt> v;
+    if (c.lanAis) {
+        int idx[plotter::AisTargets::kMax];
+        const int n = c.lanAis->sorted(idx, plotter::AisTargets::kMax);
+        for (int i = 0; i < n; i++) {
+            const plotter::AisTarget& t = c.lanAis->at(idx[i]);
+            if (!t.hasRange) continue;
+            RTgt r; r.mmsi = t.mmsi; r.name = t.name[0] ? t.name : std::to_string(t.mmsi);
+            r.nm = t.rangeNm; r.brg = t.bearing;
+            if (t.hasSog) r.sog = (float)t.sogKn;
+            if (t.hasCog) r.cog = (float)t.cogDeg;
+            if (t.hasHeading && t.heading < 360) r.hdg = t.heading;
+            if (t.hasCpa) { r.cpa = (float)t.cpaNm; r.tcpa = (float)t.tcpaMin; }
+            r.danger = t.dangerous && !t.silenced; r.lost = t.lost;
+            r.aton = t.kind == plotter::AisKind::Aton; r.sar = t.kind == plotter::AisKind::SarAircraft;
+            v.push_back(r);
+        }
+    }
+    for (const proto::Vessel& x : c.m->ais) {
+        if (x.nm < 0 || x.brg < 0) continue;
+        bool dup = false;
+        for (const RTgt& r : v) if (r.mmsi == x.mmsi) { dup = true; break; }
+        if (dup) continue;
+        RTgt r; r.mmsi = x.mmsi; r.name = !x.name.empty() ? x.name : std::to_string(x.mmsi);
+        r.nm = x.nm; r.brg = x.brg; r.sog = x.sog; r.cog = x.cog; r.hdg = x.hdg < 360 ? x.hdg : -1;
+        r.cpa = x.cpa; r.tcpa = x.tcpa; r.danger = x.danger; r.lost = x.age > 360;
+        r.aton = x.cl == "N"; r.sar = x.cl == "R";
+        v.push_back(r);
+    }
+    std::stable_sort(v.begin(), v.end(), [](const RTgt& a, const RTgt& b) {      // los peligrosos primero, luego por distancia
+        if (a.danger != b.danger) return a.danger;
+        return a.danger ? a.tcpa < b.tcpa : a.nm < b.nm;
+    });
+    return v;
+}
+int aisCount(const Ctx& c) { return (int)aisTargets(c).size(); }
+
+static uint32_t tgtColor(const RTgt& t) { return t.danger ? 0xF87171 : t.lost ? 0x64748B : t.aton ? 0xF2D43D : t.sar ? 0xFFB347 : 0x28B5E1; }
+static std::string nmText(double nm) { return nm < 9.95 ? fmt("%.2f", nm) : fmt("%.1f", nm); }
+
+// Esfera del radar: como la de COMPASS, pero con los grados dentro de una corona oscura estrecha (de 88 a 106, en unidades de 106 =
+// radio) para dejar libre el interior, que es la zona del radar
+static void radarBezel(const D& d, int cx, int cy, int R0) {
+    const float s = R0 / 106.0f;
+    auto at = [&](float deg, float r, float& px, float& py) {
+        const float t = deg * (float)M_PI / 180.0f;
+        px = cx + r * sinf(t) * s; py = cy - r * cosf(t) * s;
+    };
+    for (int i = 0; i <= 12; i++) {                                 // degradado radial
+        const float f = i / 12.0f, r = R0 * (1.0f - 0.62f * f);
+        auto mix = [&](int a, int b) { return (uint32_t)(a + (b - a) * f); };
+        d.disc(cx, (int)(cy - 0.08f * R0 * f), (int)r, mix(0x06, 0x16) << 16 | mix(0x0b, 0x28) << 8 | mix(0x14, 0x3a));
+    }
+    d.arc(cx, cy, (int)(97 * s), (int)(18 * s) + 1, 0x070d17);    // corona estrecha
+    d.arc(cx, cy, R0, 2, 0x334155);
+    d.arc(cx, cy, (int)(88 * s), 1, 0x2a3a4f);
+    for (int g = 0; g < 360; g += 5) {
+        const bool mayor = g % 30 == 0, media = g % 10 == 0;
+        if (mayor) continue;                                        // cada 30 grados ya va el numero
+        float x0, y0, x1, y1;
+        at((float)g, mayor ? 101.5f : media ? 102.5f : 103.5f, x0, y0); at((float)g, 105.5f, x1, y1);
+        d.line(x0, y0, x1, y1, mayor ? (R0 > 70 ? 2 : 1) + (R0 > 130) : 1, mayor ? 0xe2e8f0 : media ? 0x94a3b8 : 0x475569);
+    }
+    const lv_font_t* fl = &app_bold_14;
+    const lv_font_t* fn = R0 > 130 ? &app_cond_14 : &app_cond_13;
+    for (int g = 0; g < 360; g += 30) {
+        static const char* card[] = {"N", "E", "S", "W"};
+        const bool letra = g % 90 == 0;
+        if (!letra && R0 < 56) continue;
+        float px, py;
+        at((float)g, 94.5f, px, py);
+        const lv_font_t* f = letra ? fl : fn;
+        d.text((int)px, (int)py - lineH(f) / 2, letra ? std::string(card[g / 90]) : std::to_string(g), f,
+               g == 0 ? 0xf87171 : letra ? 0xf1f5f9 : 0x94a3b8, CENTER);
+    }
+    const int h = (int)(5 * s) + 1;                                 // nosotros, en el centro
+    d.disc(cx, cy, h + 2, 0x0f172a);
+    d.arc(cx, cy, h + 2, 2, 0x7dd3fc);
+    d.disc(cx, cy, h - 1, 0x7dd3fc);
+}
+
+static void pRadar(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const std::vector<RTgt> v = aisTargets(c);
+    int danger = 0;
+    for (const RTgt& t : v) danger += t.danger;
+    title = "AIS RADAR";
+    right = danger ? fmt("%d RISK", danger) : fmt("%d", (int)v.size());
+    // alcance: los 6 mas cercanos y todos los peligrosos
+    double far = 0;
+    std::vector<double> ds;
+    for (const RTgt& t : v) { ds.push_back(t.nm); if (t.danger) far = std::max(far, t.nm); }
+    std::sort(ds.begin(), ds.end());
+    if (!ds.empty()) far = std::max(far, ds[std::min<size_t>(5, ds.size() - 1)]);
+    const double range = radarRange(far);
+
+    if (c.sub == 1 && SZ == Size::P) {                              // lista en dos lineas: nombre y distancia, demora y CPA debajo
+        const int rh = lineH(F.bold) + lineH(F.lab) + 10;
+        int y = 0, i = 0;
+        for (const RTgt& t : v) {
+            if (y + rh > d.h) break;
+            const uint32_t cc = tgtColor(t);
+            d.fill(0, y, d.w, rh - 6, t.danger ? 0x3A1416 : col::CARD, 8);
+            const std::string dist = nmText(t.nm) + " nm";
+            d.text(10, y + 4, std::to_string(++i), F.bold, cc);
+            d.text(10 + textW("00", F.bold) + 8, y + 4, t.name, F.bold, t.lost ? col::MUTED : col::TEXT, LEFT,
+                   d.w - 40 - textW("00", F.bold) - textW(dist.c_str(), F.bold));
+            d.text(d.w - 10, y + 4, dist, F.bold, col::TEXT, RIGHT);
+            const int y2 = y + 4 + lineH(F.bold);
+            d.text(10 + textW("00", F.bold) + 8, y2, fmt("BRG %03.0f\xC2\xB0", t.brg) + (t.sog >= 0 ? fmt("  \xC2\xB7  %.1f kn", t.sog) : std::string("")) + (t.lost ? "  \xC2\xB7  LOST" : ""), F.lab, col::MUTED);
+            if (t.cpa >= 0 && t.tcpa >= 0) d.text(d.w - 10, y2, fmt("CPA %.2f  \xC2\xB7  TCPA %.0f min", t.cpa, t.tcpa), F.lab, t.danger ? 0xF87171 : col::MUTED, RIGHT);
+            y += rh;
+        }
+        if (v.empty()) d.text(d.w / 2, d.h / 2 - lineH(F.lab) / 2, "No AIS targets", F.lab, col::MUTED, CENTER);
+        return;
+    }
+    if (c.sub == 1) {                                               // lista: n.º, nombre, distancia, demora, CPA / TCPA
+        const lv_font_t* f = SZ == Size::S ? F.lab : F.mono;
+        const int rh = lineH(f) + (SZ == Size::S ? 2 : 6);
+        const int xn = textW("00", f) + 6, wd = textW("00.00 000", f), wc = textW("0.00/00m", f);
+        const bool wide = d.w - xn - wd - wc - 24 >= textW("MMMMMMMM", f);
+        const int xc = d.w - wc, xd = (wide ? xc - 12 : d.w) - wd;
+        d.text(xn, 0, "TARGET", F.lab, col::MUTED); d.text(xd, 0, "NM  BRG", F.lab, col::MUTED);
+        if (wide) d.text(xc, 0, "CPA / TCPA", F.lab, col::MUTED);
+        int y = lineH(F.lab) + 2, i = 0;
+        for (const RTgt& t : v) {
+            if (y + rh > d.h) break;
+            const uint32_t cc = tgtColor(t);
+            if (t.danger) d.fill(0, y - 1, d.w, rh, 0x3A1416, 4);
+            d.text(0, y, std::to_string(++i), f, cc);
+            d.text(xn, y, t.name, f, t.lost ? col::MUTED : col::TEXT, LEFT, xd - xn - 6);
+            d.text(xd, y, fmt("%s %03.0f", nmText(t.nm).c_str(), t.brg), f, col::TEXT);
+            if (wide) d.text(xc, y, t.cpa >= 0 && t.tcpa >= 0 ? fmt("%.2f/%.0fm", t.cpa, t.tcpa) : std::string("--"), f, t.danger ? 0xF87171 : col::MUTED);
+            y += rh;
+        }
+        if (v.empty()) d.text(d.w / 2, d.h / 2 - lineH(F.lab) / 2, "No AIS targets", F.lab, col::MUTED, CENTER);
+        return;
+    }
+
+    const int R0 = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    const int cx = d.w / 2, cy = d.h / 2;
+    const float s = R0 / 106.0f, rr = 86 * s;                       // radio del alcance (por dentro de la corona)
+    radarBezel(d, cx, cy, R0);                                      // norte arriba, los grados en la corona
+    for (int i = 1; i <= 3; i++) d.arc(cx, cy, (int)(rr * i / 3), 1, i == 3 ? 0x2F5F88 : 0x1e3a52);
+    if (SZ != Size::S) {
+        const lv_font_t* f = F.lab;
+        for (int i = 1; i <= 2; i++) {
+            const float r = rr * i / 3 * 0.7071f;                   // a 135 grados, como en el plotter
+            d.text(cx + (int)r + 3, cy + (int)r, fmt("%g nm", range * i / 3), f, 0x64748B);
+        }
+    }
+    // vector propio (6 min)
+    double sog = -1, cog = 0;
+    if (c.store && c.store->get(plotter::Key::Sog, c.now, sog) && c.store->get(plotter::Key::Cog, c.now, cog)) {}
+    else if (c.m->gnss.ok) { sog = c.m->gnss.spd / 1.852; cog = c.m->gnss.crs; }
+    if (sog > 0.3) {
+        const float len = (float)(sog / 10 / range * rr), t = (float)(cog * M_PI / 180);
+        d.line(cx, cy, cx + sinf(t) * len, cy - cosf(t) * len, 2, 0xE2E8F0);
+    }
+    const int ts = SZ == Size::S ? 5 : SZ == Size::P ? 8 : 7;      // medio tamano del blanco
+    int shown = 0, i = 0;
+    for (const RTgt& t : v) {
+        ++i;
+        if (t.nm > range) continue;
+        shown++;
+        const float r = (float)(t.nm / range * rr), b = (float)(t.brg * M_PI / 180);
+        const float x = cx + sinf(b) * r, y = cy - cosf(b) * r;
+        const uint32_t cc = tgtColor(t);
+        if (t.sog > 0.3f && t.cog >= 0 && !t.lost) {                // vector de 6 min
+            const float len = t.sog / 10 / (float)range * rr, a = t.cog * (float)M_PI / 180;
+            d.line(x, y, x + sinf(a) * len, y - cosf(a) * len, 2, cc);
+        }
+        if (t.aton) {                                               // ayuda: rombo
+            d.tri(x, y - ts, x - ts, y, x + ts, y, cc); d.tri(x, y + ts, x - ts, y, x + ts, y, cc);
+        } else if (t.sog > 0.3f || t.hdg >= 0) {                    // buque en marcha: triangulo hacia la proa (o el rumbo)
+            const float a = (t.hdg >= 0 ? t.hdg : t.cog) * (float)M_PI / 180, ux = sinf(a), uy = -cosf(a);
+            d.tri(x + ux * ts * 1.6f, y + uy * ts * 1.6f, x - ux * ts - uy * ts * 0.9f, y - uy * ts + ux * ts * 0.9f,
+                  x - ux * ts + uy * ts * 0.9f, y - uy * ts - ux * ts * 0.9f, cc);
+        } else d.disc((int)x, (int)y, ts - 1, cc);                  // parado
+        if (t.danger) d.arc((int)x, (int)y, ts + 5, 2, 0xF87171);
+        d.text((int)x + ts + 2, (int)y - lineH(F.lab), std::to_string(i), F.lab, cc);
+    }
+    // esquinas: blancos, alcance, el mas importante (peligroso o el mas cercano) con su CPA
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    corner(d, false, false, "TARGETS", std::to_string((int)v.size()), f, danger ? 0xF87171 : col::TEXT,
+           danger ? fmt("%d RISK", danger) : fmt("%d shown", shown), danger ? 0xF87171 : col::MUTED);
+    corner(d, true, false, "RANGE NM", fmt("%g", range), f, col::TEXT, SZ == Size::S ? "" : "N UP \xC2\xB7 6 MIN");
+    if (!v.empty()) {
+        const RTgt& t = v[0];
+        std::string nm = t.name.size() > (SZ == Size::S ? 9u : 14u) ? t.name.substr(0, SZ == Size::S ? 9 : 14) : t.name;
+        corner(d, false, true, ("1 " + nm).c_str(), nmText(t.nm), f, tgtColor(t), fmt("BRG %03.0f\xC2\xB0", t.brg));
+        if (t.cpa >= 0 && t.tcpa >= 0) corner(d, true, true, "CPA NM", fmt("%.2f", t.cpa), f, t.danger ? 0xF87171 : col::TEXT, fmt("TCPA %.0f min", t.tcpa),
+                                                t.danger ? 0xF87171 : col::MUTED);
+    } else d.text(d.w / 2, d.h - lineH(F.lab), "No AIS targets", F.lab, col::MUTED, CENTER);
 }
 
 // ================================================================ ROTOR
@@ -917,12 +1120,13 @@ int subViews(int page, const Ctx& c) {
         case P_GPS: return 2;
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return wxViewCount(c);
+        case P_RADAR: case P_AIS: return 2;                          // radar y lista
         default: return 1;
     }
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -938,6 +1142,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_CLOCK: pClock(d, c, title, right); break;
         case P_ROT: pRot(d, c, title, right); break;
         case P_WIND: pWind(d, c, title, right); break;
+        case P_RADAR: case P_AIS: pRadar(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

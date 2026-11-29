@@ -225,6 +225,8 @@ static void scheduler() {
 #else
     if (now - tHeard > (ui::heardVisible() || tscr::wantsHeard() ? 5000u : 20000u)) { tHeard = now; trk::send(proto::cmdHeard(0, 12)); }
     if (now - tMsgs > (ui::messagesVisible() || tscr::wantsMsgs() ? 8000u : 30000u)) { tMsgs = now; trk::send(proto::cmdMsgs(0, 10)); }
+    static uint32_t tAis = 0;                                        // lista AIS del tracker: con el radar a la vista, cada 10 s
+    if (model.info.capAis && (tscr::wantsAis() ? now - tAis > 10000u : now - tAis > 60000u)) { tAis = now; trk::send(proto::cmdAisList(0, 15)); }
 #endif
     // la lista de avisos del tracker cambio (evento alertsv) o faltan paginas: se pide
     static uint32_t tAlerts = 0, tSpace = 0;

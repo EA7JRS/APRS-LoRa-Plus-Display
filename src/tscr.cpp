@@ -62,6 +62,7 @@ static int64_t unixNow() {
 }
 
 // Paginas del modo de ahora (las que manda el tracker; sin "view", las de un tracker APRS)
+static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.size(); i++) if (v[i] == p) return (int)i; return -1; }
 static void fillCtx();
 static std::vector<int> visible() {
     std::vector<int> v = M->view.ok && !M->view.vis.empty() ? M->view.vis : std::vector<int>{P_MAIN, P_MSG, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK};
@@ -72,9 +73,14 @@ static std::vector<int> visible() {
         while (i < v.size() && v[i] != P_WX) i++;
         v.insert(i < v.size() ? v.begin() + i + 1 : v.end(), P_WIND);
     }
+    // radar AIS propio, tras STATIONS (o MAIN), si hay blancos y el modo del tracker no tiene ya su pagina AIS (que se dibuja igual)
+    if (indexOf(v, P_AIS) < 0 && (aisCount(ctx) > 0 || page == P_RADAR)) {
+        int i = indexOf(v, P_LIST);
+        if (i < 0) i = indexOf(v, P_MAIN);
+        v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_RADAR);
+    }
     return v;
 }
-static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.size(); i++) if (v[i] == p) return (int)i; return -1; }
 
 static const char* (*clockFn)() = nullptr;
 void setClockSource(const char* (*fn)()) { clockFn = fn; }
@@ -502,6 +508,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
 }
 
 void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source)) { ctx.store = store; ctx.sourceName = sourceName; }
+void setLanAis(const plotter::AisTargets* t) { ctx.lanAis = t; }
 void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space) { ctx.netAlerts = alerts; ctx.netSpace = space; }
 
 void show() {
@@ -535,6 +542,7 @@ bool active() { return on; }
 bool startPending() { const bool p = pending; pending = false; return p; }
 bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN); }
 bool wantsMsgs() { return on && page == P_MSG; }
+bool wantsAis() { return on && (page == P_RADAR || page == P_AIS); }
 bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 static bool manualOn() { return manOn; }
 void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }

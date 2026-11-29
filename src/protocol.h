@@ -271,6 +271,7 @@ class Cmd {
 std::string cmdSimple(const char* c);
 std::string cmdSub(int sensorsSec, int gnssSec, int skySec = 0);
 std::string cmdHeard(int from, int cnt);
+std::string cmdAisList(int from, int cnt);
 std::string cmdMsgs(int from, int cnt);
 std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack);
 std::string cmdMode(int mode);
