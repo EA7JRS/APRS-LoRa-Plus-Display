@@ -289,6 +289,19 @@ static void pGps(const D& d, const Ctx& c, std::string& title, std::string& righ
 }
 
 // ================================================================ COMPASS
+// Esfera centrada y los datos en las cuatro esquinas: rumbo (arriba izquierda), demora (arriba derecha), distancia (abajo
+// izquierda) y llegada (abajo derecha); sin destino, velocidad y declinacion abajo
+static void corner(const D& d, bool right, bool bottom, const char* label, const std::string& value, const lv_font_t* f, uint32_t c,
+                   const std::string& extra = "", uint32_t ec = col::MUTED) {
+    const int h = lineH(F.lab) + lineH(f) + (extra.empty() ? 0 : lineH(F.lab));
+    const int y = bottom ? d.h - h : 0;
+    const int x = right ? d.w : 0;
+    const Align a = right ? RIGHT : LEFT;
+    d.text(x, y, label, F.lab, col::MUTED, a);
+    d.text(x, y + lineH(F.lab), value, f, c, a);
+    if (!extra.empty()) d.text(x, y + lineH(F.lab) + lineH(f), extra, F.lab, ec, a);
+}
+
 static void pCompass(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::Model& m = *c.m;
     const proto::View& v = m.view;
@@ -303,32 +316,27 @@ static void pCompass(const D& d, const Ctx& c, std::string& title, std::string& 
         km = proto::distanceKm(la, lo, v.tla, v.tlo);
         brg = wrap360(proto::bearingDeg(la, lo, v.tla, v.tlo) - (v.nt ? 0 : v.dec));
     }
-    // 2.8B: esfera arriba y los datos en dos columnas debajo; 3.5 y 1.69: esfera a la derecha
-    const int rh = lineH(F.mono) + 3;
-    const int textH = std::max(lineH(F.lab) + lineH(F.big) + 8, 3 * rh + 4);
-    const int R = SZ == Size::P ? std::min(d.w / 2 - 16, (d.h - textH - 24) / 2) : SZ == Size::S ? std::min(d.h / 2 - 8, d.w * 26 / 100) : d.h / 2 - 8;
-    const int cx = SZ == Size::P ? d.w / 2 : d.w - R - 10, cy = SZ == Size::P ? R + 14 : d.h / 2;
-    dial(d, cx, cy, R, valid ? hdg : 0, target, (float)brg, valid);
-    const int x = 0, y = SZ == Size::P ? 2 * R + 26 : 0, w = SZ == Size::P ? d.w / 2 : cx - R - 12;
-    d.text(x, y, fmt("HDG %c", v.nt ? 'T' : 'M'), F.lab, col::MUTED);
-    const lv_font_t* big = v.tc.empty() ? F.huge : F.big;
-    const int yb = y + lineH(F.lab);
-    const int bw = d.text(x, yb, valid ? fmt("%03d", (int)std::lround(hdg) % 360) : std::string("---"), big, col::AMBER);
-    if (valid) d.text(x + bw + 8, yb + lineH(big) - lineH(F.boldL) - 4, cardinal16(hdg), F.boldL, col::TEXT);
-    else d.text(x, yb + lineH(big), "no heading", F.txt, col::MUTED);
-    if (v.tc.empty()) return;
-    Rows r(d, SZ == Size::P ? d.w / 2 : x, SZ == Size::P ? y : yb + lineH(big) + 4, w, SZ == Size::S ? 0 : labelW());
-    const bool narrow = SZ == Size::S;                               // 1.69: sin columna de etiquetas, como el tracker (B058 -60<)
-    if (!target) { r.row("", me ? "no target pos" : "no own pos", col::MUTED); return; }
-    if (valid) {
-        const double dl = wrap180(brg - hdg);
-        if (std::fabs(dl) < 5) r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f OK" : "%03.0f\xC2\xB0 ON COURSE", brg), col::GREEN);
-        else r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f %+.0f%s" : "%03.0f\xC2\xB0 %+.0f%s", brg, dl, dl > 0 ? ">" : "<"), col::AMBER);
-    } else r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f" : "%03.0f\xC2\xB0", brg));
-    if (km < 0.05) { r.row("", "ARRIVED", col::GREEN); return; }
-    r.row(narrow ? "" : "DIST", dist(km, v.u), col::GREEN);
-    if (v.ga && m.gnss.spd >= 2 && km / m.gnss.spd < 99) r.row(narrow ? "" : "ETA", (narrow ? "ETA " : "") + duration((int)(km / m.gnss.spd * 3600)));
-    else r.row(narrow ? "" : "ETA", narrow ? "ETA ---" : "---", col::MUTED);
+    // la esfera, lo mas grande que quepa en el centro (las esquinas quedan para los datos)
+    const int R = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    dial(d, d.w / 2, d.h / 2, R, valid ? hdg : 0, target, (float)brg, valid);
+    const lv_font_t* big = SZ == Size::S ? F.boldL : F.big;
+    corner(d, false, false, v.nt ? "HDG T" : "HDG M", valid ? fmt("%03d", (int)std::lround(hdg) % 360) : std::string("---"), big, col::AMBER,
+           valid ? cardinal16(hdg) : "no heading", valid ? col::TEXT : col::MUTED);
+    if (target) {
+        if (valid) {
+            const double dl = wrap180(brg - hdg);
+            if (std::fabs(dl) < 5) corner(d, true, false, "BRG", fmt("%03.0f", brg), F.monoL, col::GREEN, "ON COURSE", col::GREEN);
+            else corner(d, true, false, "BRG", fmt("%03.0f", brg), F.monoL, col::AMBER, fmt("%+.0f%s", dl, dl > 0 ? " >" : " <"), col::AMBER);
+        } else corner(d, true, false, "BRG", fmt("%03.0f", brg), F.monoL, col::AMBER);
+        if (km < 0.05) corner(d, false, true, "DIST", "ARRIVED", F.mono, col::GREEN);
+        else corner(d, false, true, "DIST", dist(km, v.u), F.monoL, col::GREEN);
+        const bool eta = v.ga && m.gnss.spd >= 2 && km / m.gnss.spd < 99;
+        corner(d, true, true, "ETA", eta ? duration((int)(km / m.gnss.spd * 3600)) : std::string("---"), F.monoL, eta ? col::TEXT : col::MUTED);
+    } else {
+        corner(d, true, false, "NORTH", v.nt ? "TRUE" : "MAG", F.mono, col::TEXT, !v.tc.empty() ? (me ? "no target pos" : "no own pos") : "");
+        corner(d, false, true, "SPEED", m.gnss.ok ? speed(m.gnss.spd, v.u) : std::string("---"), F.monoL, col::TEXT);
+        corner(d, true, true, "DECL", fmt("%+.1f", v.dec), F.monoL, col::TEXT);
+    }
 }
 
 // ================================================================ ALTIMETER

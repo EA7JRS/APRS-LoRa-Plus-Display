@@ -88,7 +88,7 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 
 **Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 
-Pages drawn here: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial with the bearing to the target), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
+Pages drawn here: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
 
 ## 5. Radio-style interface (7B v2 and LCD-7 v2)
 

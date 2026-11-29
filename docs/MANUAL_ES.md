@@ -89,7 +89,7 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 
 **Tema** (*Display theme*, en el menú de OK): automático (claro con el sol arriba en la posición del tracker, oscuro de noche), oscuro, claro y nocturno / táctico en rojo, verde o azul (todo en tonos de un color sobre negro, también los símbolos y la esfera). Se recuerda.
 
-Páginas dibujadas aquí: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, con la demora al destino), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
+Páginas dibujadas aquí: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, centrada, con rumbo, demora, distancia y llegada en las cuatro esquinas), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
 
 ## 5. Interfaz tipo emisora (7B v2 y LCD-7 v2)
 

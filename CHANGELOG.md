@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- **Pantalla del tracker en la 1.69, 2.8B y 3.5** (rama `pantalla-remota`; Manuel: «todo con datos»): las páginas del tracker dibujadas por la propia pantalla a su resolución y con la paleta de la app. Sale sola al arrancar en la 1.69 y la 2.8B; en la 3.5, desde la pestaña *Tracker*, que sustituye a *Mirror*. Navegación con ◀ / ▶ o deslizando el dedo; OK abre el menú de la página, con las opciones de la pulsación larga del tracker. Páginas propias: MAIN, MESSAGES, LAST APRS, STATIONS, GPS + cielo, COMPASS (esfera estilo sat-aprs), ALTIMETER con perfil, TELEMETRY + avisos + tiempo espacial, y CLOCK + sol + luna. El resto de páginas, de momento, como texto de la pantalla del tracker.
+- **Pantalla del tracker en la 1.69, 2.8B y 3.5** (rama `pantalla-remota`; Manuel: «todo con datos»): las páginas del tracker dibujadas por la propia pantalla a su resolución y con la paleta de la app. Sale sola al arrancar en la 1.69 y la 2.8B; en la 3.5, desde la pestaña *Tracker*, que sustituye a *Mirror*. Navegación con ◀ / ▶ o deslizando el dedo; OK abre el menú de la página, con las opciones de la pulsación larga del tracker. Páginas propias: MAIN, MESSAGES, LAST APRS, STATIONS, GPS + cielo, COMPASS (esfera estilo sat-aprs centrada, con rumbo, demora, distancia y llegada en las esquinas), ALTIMETER con perfil, TELEMETRY + avisos + tiempo espacial, y CLOCK + sol + luna. El resto de páginas, de momento, como texto de la pantalla del tracker.
 - Del tracker solo llega lo que la pantalla no tiene (evento `view`, firmware con `caps.view`). Lo demás lo pone ella:
   - **Hora**: su RTC PCF85063, puesto en hora con el GPS del tracker o con NTP.
   - **Sol, luna, locator, distancias y rumbos**: los calcula ella.
