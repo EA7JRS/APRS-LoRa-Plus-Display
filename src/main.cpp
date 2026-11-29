@@ -20,6 +20,7 @@
 #include "sound.h"
 #include "watch.h"
 #include "cwkey.h"
+#include "radiocat.h"
 #include "satupd.h"
 #include "imu.h"
 #include "sdlog.h"
@@ -201,6 +202,7 @@ void setup() {
 
     snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
     watch::begin();
+    rcat::begin();                                     // emisora por CAT (pads del UART0 o rigctld): antes que el manipulador
     cwkey::begin();                                    // manipulador telegrafico en las patillas libres (placas pequenas)
     satupd::begin(&model);                             // satelites del tracker al dia por la WiFi de la pantalla
     imu::begin();                                      // QMI8658 de las placas pequenas
@@ -280,7 +282,7 @@ static void scheduler() {
 // Instalador web: por USB contesta a "APRS-INFO?" como el resto de dispositivos APRS LoRa+. Tambien las ordenes del
 // manipulador ("KEY PINS 44 43", "KEY ON", "KEY OFF", "KEY?").
 static void usbInfo() {
-    static char buf[32];
+    static char buf[64];
     static uint8_t n = 0;
     while (Serial.available()) {
         char c = (char)Serial.read();
@@ -288,7 +290,7 @@ static void usbInfo() {
             buf[n] = 0;
             if (n && strcmp(buf, "APRS-INFO?") == 0)
                 Serial.println("APRS-LoRa-Plus: device=display board=" BOARD_ENV " version=" DISPLAY_VERSION " chip=ESP32-S3 ota=0");
-            else if (n) cwkey::console(buf);
+            else if (n && !rcat::console(buf)) cwkey::console(buf);
             n = 0;
         } else if (n < sizeof(buf) - 1) {
             buf[n++] = c;

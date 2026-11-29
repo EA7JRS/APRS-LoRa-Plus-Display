@@ -51,6 +51,7 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | NMEA 2000 y RS485 (7B, LCD-7) | Network > Boat bus | — |
 | TLE del tracker por la WiFi de la pantalla | — | SATELLITE, OK > Satellite data (WiFi); 7B v2: Satellites > DATA |
 | Manipulador telegráfico (3.5B, 2.8B, 1.69, AMOLED) | — | Palas a GPIO44 (punto) / GPIO43 (raya) y GND (3.5B: solo GPIO43); MORSE, OK > Key |
+| Emisora por CAT (FT-891 y otras) | Network > Radio CAT (rigctld) | RADIO, OK > banda, modo, VFO, enlace; pads TX 43 / RX 44 (no 3.5B) |
 | Sonido y botones (AMOLED 2.06) | — | OK > Display sound; BOOT = siguiente / OK, PWR = callar / pantalla |
 | Avisos oficiales | Sensors | [F] > WARNINGS |
 | Mapa | — | MAP |

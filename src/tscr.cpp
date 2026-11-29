@@ -6,6 +6,7 @@
 #include "sound.h"
 #include "cwkey.h"
 #include "cwkey_core.h"
+#include "radiocat.h"
 #include "satupd.h"
 #include "satfile.h"
 #include "camera.h"
@@ -90,6 +91,13 @@ static std::vector<int> visible() {
         if (i < 0) i = indexOf(v, P_WX);
         v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_NAVTEX);
     }
+    // la emisora por CAT, tras NAVTEX / WIND / TELEMETRY, si hay enlace elegido
+    if (rcat::active() || page == P_RADIO) {
+        int i = indexOf(v, P_NAVTEX);
+        if (i < 0) i = indexOf(v, P_WIND);
+        if (i < 0) i = indexOf(v, P_WX);
+        v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_RADIO);
+    }
     // radar APRS propio, tras STATIONS (o MAIN), si hay estaciones con posicion y la nuestra
     if (aprsCount(ctx) > 0 || page == P_APRSRADAR) {
         int i = indexOf(v, P_LIST);
@@ -125,6 +133,13 @@ static void fillCtx() {
     ctx.key.mode = k.mode; ctx.key.wpm = k.wpm; ctx.key.estWpm = k.estWpm; ctx.key.hz = k.hz;
     ctx.key.pinDit = k.pinDit; ctx.key.pinDah = k.pinDah; ctx.key.lastMs = k.lastMs;
     ctx.key.sent = k.sent; ctx.key.pending = k.pending;
+    {
+        const rcat::State r = rcat::state();
+        ctx.radio.on = rcat::active();
+        ctx.radio.link = r.link; ctx.radio.freq = r.freq; ctx.radio.txFreq = r.txFreq; ctx.radio.mode = r.mode; ctx.radio.vfo = r.vfo;
+        ctx.radio.ptt = r.ptt; ctx.radio.split = r.split; ctx.radio.smeter = r.smeter;
+        ctx.radio.status = rcat::status();
+    }
     const satupd::Status su = satupd::status();
     ctx.satUpdPhase = su.phase;
     ctx.camOk = cam::available();
@@ -664,8 +679,103 @@ static void buildKeyMenu() {
     else snprintf(pins, sizeof pins, "Key or dot GPIO%d to GND (KEY PINS for a dash)", k.pinDit);
     sectionLabel(p, pins);
 }
+// ---- emisora por CAT (src/radiocat.*): sintonia, banda, modo y enlace
+static void buildCatMenu();
+static void catMenuAgain() { closeMenu(nullptr); buildCatMenu(); redraw(); }
+static uint64_t bandMem[16];                                    // ultima frecuencia de cada banda (en esta sesion)
+static void onCatStep(lv_event_t* e) { rcat::step((int64_t)(intptr_t)lv_event_get_user_data(e)); redraw(); }
+static void onCatBand(lv_event_t* e) {
+    const int i = (int)(intptr_t)lv_event_get_user_data(e);
+    const rcat::State r = rcat::state();
+    const int cur = hamBandOf(r.freq);
+    if (cur >= 0 && cur < 16) bandMem[cur] = r.freq;
+    rcat::setFreq(i < 16 && bandMem[i] ? bandMem[i] : hamBand(i).dial);
+    catMenuAgain();
+}
+static void onCatMode(lv_event_t* e) { rcat::setMode((const char*)lv_event_get_user_data(e)); catMenuAgain(); }
+static void onCatVfo(lv_event_t*) { rcat::toggleVfo(); catMenuAgain(); }
+static void onCatLink(lv_event_t*) {                            // apagado > pads del UART0 (si la placa los tiene) > rigctld
+    rcat::Config c = rcat::config();
+    c.link = c.link == rcat::OFF ? (rcat::uartAvailable() ? rcat::UART : rcat::NET) : c.link == rcat::UART ? rcat::NET : rcat::OFF;
+    rcat::setConfig(c);
+    catMenuAgain();
+}
+static void onCatProto(lv_event_t*) {                           // Yaesu > Yaesu 5 bytes > CI-V > Kenwood
+    static const int P[] = {2, 3, 1, 4};
+    rcat::Config c = rcat::config();
+    int i = 0;
+    while (i < 4 && P[i] != c.proto) i++;
+    c.proto = P[(i + 1) % 4];
+    if (c.proto == 2 || c.proto == 3) { c.baud = 4800; c.stop2 = true; } else { c.baud = c.proto == 1 ? 19200 : 9600; c.stop2 = false; }
+    rcat::setConfig(c);
+    catMenuAgain();
+}
+static void onCatBaud(lv_event_t*) {
+    static const int B[] = {4800, 9600, 19200, 38400};
+    rcat::Config c = rcat::config();
+    int i = 0;
+    while (i < 4 && B[i] != c.baud) i++;
+    c.baud = B[(i + 1) % 4];
+    rcat::setConfig(c);
+    catMenuAgain();
+}
+static void onCatStop(lv_event_t*) { rcat::Config c = rcat::config(); c.stop2 = !c.stop2; rcat::setConfig(c); catMenuAgain(); }
+static void onRestart(lv_event_t*) { ESP.restart(); }
+static void buildCatMenu() {
+    const rcat::Config& c = rcat::config();
+    const rcat::State r = rcat::state();
+    const bool ok = rcat::active() && r.link;
+    lv_obj_t* p = menuPanel("RADIO");
+    if (rcat::active()) {
+        sectionLabel(p, "TUNE");
+        static const int ST[] = {-10000, -1000, 1000, 10000, -100, -10, 10, 100};
+        static const char* const STN[] = {"-10k", "-1k", "+1k", "+10k", "-100", "-10", "+10", "+100"};
+        for (int k = 0; k < 2; k++) {
+            lv_obj_t* row = rowBox(p);
+            for (int i = 0; i < 4; i++) small(menuButton(row, STN[k * 4 + i], ok && r.freq, onCatStep, (void*)(intptr_t)ST[k * 4 + i]), 4);
+        }
+        sectionLabel(p, "BAND");
+        const int cur = hamBandOf(r.freq);
+        const int per = SZ == Size::S ? 3 : 4;                      // la 1.69 no tiene sitio para "160m" en cuatro columnas
+        for (int i = 0; i < hamBandCount(); i += per) {
+            lv_obj_t* row = rowBox(p);
+            for (int j = i; j < i + per && j < hamBandCount(); j++)
+                small(menuButton(row, hamBand(j).name, ok, onCatBand, (void*)(intptr_t)j, j == cur ? col::AMBER : 0), per);
+        }
+        sectionLabel(p, "MODE");
+        static const char* const MD[] = {"LSB", "USB", "CW", "AM", "FM", "PKTUSB"};
+        static const char* const MDN[] = {"LSB", "USB", "CW", "AM", "FM", "DATA"};
+        for (int k = 0; k < 2; k++) {
+            lv_obj_t* row = rowBox(p);
+            for (int i = 0; i < 3; i++)
+                small(menuButton(row, MDN[k * 3 + i], ok, onCatMode, (void*)MD[k * 3 + i], r.mode == MD[k * 3 + i] ? col::AMBER : 0), 3);
+        }
+        menuButton(p, r.vfo == 'B' ? "VFO: B" : "VFO: A", ok, onCatVfo, nullptr);
+    }
+    sectionLabel(p, "LINK");
+    static const char* const LN[] = {"Link: off", "Link: UART pads", "Link: rigctld (Wi-Fi)"};
+    menuButton(p, LN[c.link < 0 || c.link > 2 ? 0 : c.link], true, onCatLink, nullptr, c.link ? col::GREEN : 0);
+    if (c.link == rcat::UART) {
+        static char pb[40], bb[24], sb[24];
+        snprintf(pb, sizeof pb, "Protocol: %s", rcat::protoName(c.proto));
+        snprintf(bb, sizeof bb, "Speed: %d", c.baud);
+        snprintf(sb, sizeof sb, "Stop bits: %d", c.stop2 ? 2 : 1);
+        menuButton(p, pb, true, onCatProto, nullptr);
+        lv_obj_t* row = rowBox(p);
+        small(menuButton(row, bb, true, onCatBaud, nullptr), 2);
+        small(menuButton(row, sb, true, onCatStop, nullptr), 2);
+        sectionLabel(p, "TX GPIO43 to the radio's serial input, RX GPIO44, GND. 3.3 V: level converter for RS-232 or 5 V TTL");
+    } else if (c.link == rcat::NET) {
+        sectionLabel(p, "rigctld address and port: tabs > Network > Radio CAT (Hamlib rigctld, port 4532)");
+    }
+    static char st[112];
+    snprintf(st, sizeof st, "%s", rcat::status().c_str());
+    sectionLabel(p, st);
+    if (rcat::status().rfind("Restart", 0) == 0) menuButton(p, "Restart now", true, onRestart, nullptr, col::AMBER);
+}
 static void buildMenu() {
     if (page == P_TEAM && M->view.group) { buildGmMenu(); return; }    // GM: las acciones del grupo, hechas aqui
+    if (page == P_RADIO) { buildCatMenu(); return; }                   // la emisora: sintonia, banda, modo y enlace
     lv_obj_t* p = menuPanel(pageTitle(page));
     const proto::ActionPage* ap = nullptr;
     for (const proto::ActionPage& a : M->actions) if (a.p == page) ap = &a;
@@ -1001,7 +1111,10 @@ void update() {
     if (manOn && linked && now - manSentMs > 5000) manSend();           // rotext caduca a los 15 s: se repite
     if (manOn && now - manStartMs > 600000) { manOn = false; redraw(); }   // a mano como mucho 10 min
     if (now - themeCheckMs > 30000 || !themeCheckMs) { themeCheckMs = now; if (!menu) applyTheme(false); }   // automatico: al salir y ponerse el sol
-    if (M->revision != drawnRev || now / 1000 != drawnSec || (M->view.sos && now % 1000 < 400)) redraw();
+    static uint32_t radioDrawn = 0;
+    const bool radioNew = page == P_RADIO && rcat::revision() != radioDrawn;
+    if (radioNew) radioDrawn = rcat::revision();
+    if (radioNew || M->revision != drawnRev || now / 1000 != drawnSec || (M->view.sos && now % 1000 < 400)) redraw();
 }
 
 }  // namespace tscr

@@ -76,6 +76,11 @@ int main() {
     EQ(hfStateShort(HF_OPEN), "open"); EQ(hfStateShort(HF_ABSORBED), "abs"); EQ(HF_BANDS[9].name, "10m");
     CHECK(std::fabs(xrayFluxFromClass("C3.1") - 3.1e-6) < 1e-12 && std::fabs(xrayFluxFromClass("x1") - 1e-4) < 1e-12 && xrayFluxFromClass("Q") == 0);
 
+    // bandas para el CAT (pagina RADIO)
+    CHECK(hamBandOf(14074000) >= 0 && std::string(hamBand(hamBandOf(14074000)).name) == "20m");
+    CHECK(hamBandOf(7199000) >= 0 && std::string(hamBand(hamBandOf(7199000)).name) == "40m" && hamBandOf(7300000) < 0);
+    CHECK(hamBandOf(432174000) == hamBandCount() - 1 && hamBand(99).dial == 432174000ULL);
+    EQ(fmtRadioFreq(14074000), "14.074.000"); EQ(fmtRadioFreq(432174500), "432.174.500"); EQ(fmtRadioFreq(1840000), "1.840.000");
     printf("%d comprobaciones, %d fallos\n", total, fails);
     return fails ? 1 : 0;
 }

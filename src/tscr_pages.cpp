@@ -1885,6 +1885,42 @@ static void pText(const D& d, const Ctx& c, int page, std::string& title, std::s
     }
 }
 
+// ================================================================ RADIO (emisora por CAT, src/radiocat.*)
+static void pRadio(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const RadioInfo& r = c.radio;
+    title = "RADIO";
+    right = r.ptt ? "TX" : r.link ? r.mode : "";
+    if (!r.on) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "No radio CAT link", F.txt, col::MUTED, CENTER); return; }
+    int y = 0;
+    const int bi = hamBandOf(r.freq);
+    std::string top = bi >= 0 ? hamBand(bi).name : std::string(r.freq ? "--" : "");
+    top += fmt("  VFO %c", r.vfo);
+    if (r.split) top += "  SPLIT";
+    d.text(0, y, top, F.lab, col::CYAN, LEFT, d.w);
+    y += lineH(F.lab);
+    if (!r.link || !r.freq) {
+        d.text(d.w / 2, y + 6, r.link ? "Reading the radio..." : "No answer from the radio", F.txt, r.link ? col::MUTED : col::AMBER, CENTER, d.w);
+        y += lineH(F.txt) + 12;
+    } else {
+        const std::string fq = fmtRadioFreq(r.freq);
+        const lv_font_t* fb = textW(fq.c_str(), F.huge) <= d.w ? F.huge : F.big;
+        d.text(d.w / 2, y, fq, fb, r.ptt ? col::RED : col::TEXT, CENTER, d.w);
+        y += lineH(fb);
+        std::string m = r.mode.empty() ? std::string("?") : r.mode;
+        if (r.split && r.txFreq) m += "  TX " + fmtRadioFreq(r.txFreq);
+        d.text(d.w / 2, y, m, F.txt, col::AMBER, CENTER, d.w);
+        y += lineH(F.txt) + 6;
+        const int sw = d.w * 2 / 3, sh = SZ == Size::S ? 16 : 24;
+        const int units = r.smeter < 0 ? 0 : r.smeter;
+        sBars(d, (d.w - sw) / 2, y, sw, sh, units);
+        y += sh + 4;
+        const std::string s = r.smeter < 0 ? std::string("S --") : r.smeter <= 9 ? fmt("S%d", r.smeter) : fmt("S9+%d", (r.smeter - 9) * 10);
+        d.text(d.w / 2, y, s, F.lab, r.smeter > 0 ? col::GREEN : col::MUTED, CENTER);
+        y += lineH(F.lab) + 4;
+    }
+    if (y + lineH(F.lab) <= d.h) d.text(0, d.h - lineH(F.lab), r.status, F.lab, col::MUTED, LEFT, d.w);
+}
+
 // ================================================================
 int subViews(int page, const Ctx& c) {
     switch (page) {
@@ -1902,7 +1938,7 @@ int subViews(int page, const Ctx& c) {
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR || p == P_TEAM || p == P_SAT || p == P_DAP || p == P_CW || p == P_FM || p == P_BCAST || p == P_SSDV || p == P_NAVTEX;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR || p == P_TEAM || p == P_SAT || p == P_DAP || p == P_CW || p == P_FM || p == P_BCAST || p == P_SSDV || p == P_NAVTEX || p == P_RADIO;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -1928,6 +1964,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_BCAST: pBcast(d, c, title, right); break;
         case P_SSDV: pSsdv(d, c, title, right); break;
         case P_NAVTEX: pNavtex(d, c, title, right); break;
+        case P_RADIO: pRadio(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

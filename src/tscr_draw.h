@@ -77,6 +77,15 @@ struct KeyInfo {
     std::string sent, pending;
 };
 
+// emisora por CAT (src/radiocat.*), copiada aqui para dibujar sin Arduino
+struct RadioInfo {
+    bool on = false, link = false, ptt = false, split = false;
+    uint64_t freq = 0, txFreq = 0;
+    std::string mode, status;
+    char vfo = 'A';
+    int smeter = -1;           // 0..15 (S0..S9, S9+10..+60)
+};
+
 struct Ctx {
     const proto::Model* m;
     uint32_t now;          // millis()
@@ -95,6 +104,7 @@ struct Ctx {
     const char* tideNetStatus = nullptr;
     bool manual = false;                      // rotor movido a mano desde aqui (rotext)
     KeyInfo key;                              // manipulador de la pantalla (pagina MORSE)
+    RadioInfo radio;                          // emisora por CAT (pagina RADIO)
     std::string satUpd;                       // archivo de satelites por la WiFi de la pantalla (src/satupd.*): lo que pasa
     int satUpdPhase = 0;                      // satupd::Phase
     // camara de la 3.5B-C (src/camera.*): la ultima foto, su numero y lo que pasa con ella

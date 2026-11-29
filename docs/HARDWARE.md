@@ -140,6 +140,15 @@ Palas o manipulador vertical entre las patillas y masa (resistencia interna haci
 
 Una tarea lee las patillas cada milisegundo con 4 ms de antirrebote (`src/cwkey.cpp`), hace de manipulador automático (`src/cwkey_core.h`, el mismo que la app Android), toca el tono local (seno con rampa de 4 ms en la AMOLED y la 3.5B, escrito al ritmo real para que el DMA del I2S no acumule retraso; onda cuadrada en el zumbador de la 1.69; sin tono en la 2.8B, cuyo zumbador es de solo encendido) y, con el tracker enlazado en modo MORSE y `caps.rkey`, manda cada cambio con `{"c":"k","t","d"}`; el tracker lo reproduce con 150 ms de retardo (`kcfg`). Sin probar en las placas.
 
+# Emisora por CAT
+
+La pantalla maneja una emisora (`src/radiocat.*`, motores `src/rc_cat.h` / `src/rc_common.h` copiados de APRS LoRa+ Rotor): frecuencia, banda, modo y VFO, con la página **RADIO**. Dos enlaces:
+
+- **rigctld de Hamlib por la WiFi** (todas las placas con WiFi): la emisora en un PC o una Raspberry con `rigctld`; la pantalla es su cliente (puerto 4532). Es el camino para las que solo tienen CAT por USB, como la **FT-891** (Hamlib 1036): `rigctld -m 1036 -r /dev/ttyUSB0 -s 4800 -t 4532` (la velocidad del menú CAT RATE de la emisora).
+- **Pads del UART0** (3.5B no: el GPIO44 es del altavoz; 2.8B, 1.69, AMOLED 2.06): **TX GPIO43**, **RX GPIO44**, GND. Son los mismos del manipulador telegráfico: o uno o el otro; al cambiar hay que reiniciar. Señal de 3,3 V: con la FT-817 / 818 / 857 / 897 (TTL, protocolo de 5 bytes) va directa con una resistencia de 1 kΩ en serie en la RX; la FT-991A (RS-232, conector CAT) necesita un MAX3232; la FT-710 (CAT-3, TTL de 5 V) un adaptador de nivel. Yaesu de texto, Yaesu de 5 bytes, Icom CI-V (con su interfaz de un hilo) y Kenwood / Elecraft; 4800 a 38400 baudios, 8N2 u 8N1.
+
+La 7B y la LCD-7 solo por rigctld (su UART0 va al CH343). El PTT no se usa. Sin probar con ninguna emisora.
+
 # Waveshare ESP32-S3-Touch-AMOLED-2.06
 
 ESP32-S3R8 (8 MB de PSRAM OPI) con 32 MB de flash, AMOLED de 2,06" 410×502 (CO5300 por QSPI), táctil FT3168, PMU AXP2101 con batería (MX1.25), reloj PCF85063, IMU QMI8658, audio ES8311 / ES7210, microSD por SPI. Formato de reloj de pulsera. Fuentes: wiki de Waveshare (`docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.06`) y su repositorio de ejemplos (`waveshareteam/ESP32-S3-Touch-AMOLED-2.06`: `pin_config.h`, `06_LVGL_Arduino_v9`, `Arduino_CO5300` de su copia de Arduino_GFX).

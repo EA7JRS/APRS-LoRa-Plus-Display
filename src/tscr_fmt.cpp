@@ -18,6 +18,7 @@ const char* pageTitle(int p) {
     if (p == P_RADAR) return "AIS RADAR";
     if (p == P_APRSRADAR) return "APRS RADAR";
     if (p == P_NAVTEX) return "NAVTEX";
+    if (p == P_RADIO) return "RADIO";
     return p >= 0 && p < P_COUNT ? T[p] : "";
 }
 
@@ -296,6 +297,27 @@ double xrayFluxFromClass(const char* c) {
     switch (c[0] | 0x20) { case 'a': base = 1e-8; break; case 'b': base = 1e-7; break; case 'c': base = 1e-6; break; case 'm': base = 1e-5; break; case 'x': base = 1e-4; break; default: return 0; }
     const double v = atof(c + 1);
     return base * (v > 0 ? v : 1.0);
+}
+
+// ================================================================ bandas para el CAT
+static const HamBand BANDS[] = {
+    {"160m", 1810000, 2000000, 1840000},     {"80m", 3500000, 3800000, 3573000},      {"60m", 5351500, 5366500, 5357000},
+    {"40m", 7000000, 7200000, 7074000},      {"30m", 10100000, 10150000, 10136000},   {"20m", 14000000, 14350000, 14074000},
+    {"17m", 18068000, 18168000, 18100000},   {"15m", 21000000, 21450000, 21074000},   {"12m", 24890000, 24990000, 24915000},
+    {"10m", 28000000, 29700000, 28074000},   {"6m", 50000000, 54000000, 50313000},    {"4m", 70000000, 70500000, 70154000},
+    {"2m", 144000000, 146000000, 144174000}, {"70cm", 430000000, 440000000, 432174000},
+};
+int hamBandCount() { return (int)(sizeof BANDS / sizeof BANDS[0]); }
+const HamBand& hamBand(int i) { return BANDS[i < 0 ? 0 : i >= hamBandCount() ? hamBandCount() - 1 : i]; }
+int hamBandOf(uint64_t hz) {
+    for (int i = 0; i < hamBandCount(); i++) if (hz >= BANDS[i].lo && hz <= BANDS[i].hi) return i;
+    return -1;
+}
+std::string fmtRadioFreq(uint64_t hz) {
+    char b[24];
+    const unsigned long long mhz = hz / 1000000ULL, khz = (hz / 1000ULL) % 1000ULL, h = hz % 1000ULL;
+    snprintf(b, sizeof b, "%llu.%03llu.%03llu", mhz, khz, h);
+    return b;
 }
 
 }  // namespace tf

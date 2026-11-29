@@ -15,6 +15,7 @@
 #include "cwkey_core.h"
 #include "sound.h"
 #include "tracker_link.h"
+#include "radiocat.h"
 
 namespace cwkey {
 
@@ -29,6 +30,7 @@ constexpr int DEF_DIT = -1, DEF_DAH = -1;
 constexpr bool SUPPORTED = false;
 #endif
 
+static bool sup = false;                            // con patillas y sin el CAT de la emisora en ellas (radiocat)
 static std::mutex mx;
 static Status st;                                   // lo protege mx (salvo los campos que solo escribe la tarea)
 static volatile bool remoteOk = false, cfgDirty = true;
@@ -63,7 +65,7 @@ static void task(void*) {
             std::lock_guard<std::mutex> g(mx);
             cfgDirty = false;
             dit = st.pinDit; dah = st.pinDah;
-            on = st.on && SUPPORTED;
+            on = st.on && sup;
             swap = st.swap;
             keyer.setMode((cwk::Mode)st.mode);
             keyer.setWpm(st.wpm);
@@ -113,10 +115,11 @@ static void task(void*) {
 }
 
 void begin() {
+    sup = SUPPORTED && !rcat::pinsForCat();             // los pads del UART0 son del manipulador o del CAT de la emisora
     Preferences p;
     p.begin("display", true);
-    st.supported = SUPPORTED;
-    st.on = p.getBool("ckOn", SUPPORTED);              // encendido de serie: sin nada enchufado las entradas quedan arriba
+    st.supported = sup;
+    st.on = p.getBool("ckOn", sup);              // encendido de serie: sin nada enchufado las entradas quedan arriba
     st.mode = p.getInt("ckMode", cwk::IAMBIC_B);
     st.wpm = cwk::clampWpm(p.getInt("ckWpm", 20));
     st.swap = p.getBool("ckSwap", false);
@@ -125,14 +128,14 @@ void begin() {
     st.pinDah = p.getInt("ckDah", DEF_DAH);
     p.end();
     decoder = cwk::Decoder(st.wpm);
-    if (!SUPPORTED) return;
+    if (!sup) { if (SUPPORTED) Serial.println("[key] sin manipulador: los pads del UART0 son del CAT de la emisora"); return; }
     xTaskCreatePinnedToCore(task, "cwkey", 3072, nullptr, 3, nullptr, 1);
     Serial.printf("[key] manipulador %s: punto GPIO%d, raya GPIO%d, %s, %d wpm\n", st.on ? "encendido" : "apagado", st.pinDit,
                   st.pinDah, cwk::modeName(st.mode), st.wpm);
 }
 
 void setRemote(bool ok) {
-    if (ok && !remoteOk && SUPPORTED) trk::send(cwk::kcfgLine(150));
+    if (ok && !remoteOk && sup) trk::send(cwk::kcfgLine(150));
     remoteOk = ok;
     std::lock_guard<std::mutex> g(mx);
     st.remote = ok;

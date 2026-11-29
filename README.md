@@ -46,6 +46,7 @@ En las placas pequeñas la pantalla hace de **pantalla en color del tracker**: d
 | MAIN, MESSAGES, LAST APRS, STATIONS, GPS con el cielo, COMPASS, ALTIMETER, TELEMETRY con HF, CLOCK con sol, luna y mareas | Las páginas del tracker |
 | APRS RADAR, AIS RADAR, WIND, NAVTEX, ROTOR con control, GM (monitor de grupo con GO TO, ping y mensajes rápidos) | Páginas propias o dibujadas aquí |
 | SATELLITE (cielo, tramas enteras con `satfr` y su decodificación AX.25 / `T#`, TLE al día por la WiFi de la pantalla), MORSE (decodificador y **manipulador** de la pantalla), DAPNET, FM, BROADCAST, SSDV (imagen recibida y foto de la cámara de la 3.5B-C) | Páginas de los modos |
+| RADIO: emisora por CAT (rigctld de Hamlib por la WiFi, p. ej. FT-891; o los pads del UART con FT-817 / 818 / 857 / 897, FT-991A, Icom, Kenwood): frecuencia, banda, modo, VFO | Página propia |
 | Luces TX / RX / MSG / EMG, ventana de emergencias, sonido de los avisos, temas (automático, oscuro, claro, nocturno, táctico) | En todas |
 
 Periféricos de cada placa (batería, altavoz o zumbador, botones BOOT / PWR, IMU, microSD, cámara; en la 7B y la LCD-7, NMEA 2000 y RS485): `docs/HARDWARE.md` > *Periféricos*.

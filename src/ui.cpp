@@ -13,6 +13,7 @@
 #include "board.h"
 #include "boat_link.h"
 #include "marine.h"
+#include "radiocat.h"
 #include "tsync.h"
 #include "astro.h"      // formulas del plotter: sol y luna
 #include "wind.h"       // Beaufort
@@ -133,6 +134,8 @@ static lv_obj_t *taPin, *taPeer, *lblPinRes, *lblBack;
 // red local (pestana Network)
 static lv_obj_t *taSsid, *taPass, *taHost, *taPort, *taUdp, *taOwm, *btnKind, *lblNetRes, *taZones, *taCountry;
 static lv_obj_t *btnCan, *btnRs, *btnRsSwap;   // buses del barco (7B, LCD-7)
+static lv_obj_t *btnCatLink, *btnCatProto, *btnCatBaud, *taCatHost, *taCatPort, *lblCat;   // emisora por CAT (radiocat)
+static rcat::Config catEdit;
 static int netKind = 0;
 static int backlight = 100;
 
@@ -845,6 +848,47 @@ static void onRsBaud(lv_event_t*) {                               // apagado > 4
 }
 static void onRsSwap(lv_event_t*) { marine::Config m = marine::config(); m.rsSwap = !m.rsSwap; marine::setConfig(m); showMarine(); }
 
+// Emisora por CAT (radiocat.*): por los pads del UART0 (placas pequenas) o por rigctld en la red
+static void showCat() {
+    if (!btnCatLink) return;
+    static const char* const LN[] = {"CAT: off", "CAT: UART pads", "CAT: rigctld"};
+    lv_label_set_text(lv_obj_get_child(btnCatLink, 0), LN[catEdit.link < 0 || catEdit.link > 2 ? 0 : catEdit.link]);
+    char b[48];
+    snprintf(b, sizeof b, "%s", rcat::protoName(catEdit.proto));
+    lv_label_set_text(lv_obj_get_child(btnCatProto, 0), b);
+    snprintf(b, sizeof b, "%d 8N%d", catEdit.baud, catEdit.stop2 ? 2 : 1);
+    lv_label_set_text(lv_obj_get_child(btnCatBaud, 0), b);
+}
+static void onCatLink(lv_event_t*) {
+    catEdit.link = catEdit.link == rcat::OFF ? (rcat::uartAvailable() ? rcat::UART : rcat::NET) : catEdit.link == rcat::UART ? rcat::NET : rcat::OFF;
+    showCat();
+}
+static void onCatProto(lv_event_t*) {                             // Yaesu > Yaesu 5 bytes > CI-V > Kenwood (por el UART)
+    static const int P[] = {2, 3, 1, 4};
+    int i = 0;
+    while (i < 4 && P[i] != catEdit.proto) i++;
+    catEdit.proto = P[(i + 1) % 4];
+    if (catEdit.proto == 2 || catEdit.proto == 3) { catEdit.baud = 4800; catEdit.stop2 = true; }
+    else { catEdit.baud = catEdit.proto == 1 ? 19200 : 9600; catEdit.stop2 = false; }
+    showCat();
+}
+static void onCatBaud(lv_event_t*) {                              // 4800 8N2 > 4800 8N1 > 9600... > 38400 8N1
+    static const int B[] = {4800, 9600, 19200, 38400};
+    if (catEdit.stop2) { catEdit.stop2 = false; showCat(); return; }
+    int i = 0;
+    while (i < 4 && B[i] != catEdit.baud) i++;
+    catEdit.baud = B[(i + 1) % 4];
+    catEdit.stop2 = catEdit.baud == 4800;
+    showCat();
+}
+static void onCatSave(lv_event_t*) {
+    snprintf(catEdit.host, sizeof catEdit.host, "%s", lv_textarea_get_text(taCatHost));
+    const int port = atoi(lv_textarea_get_text(taCatPort));
+    catEdit.port = port > 0 && port < 65536 ? port : 4532;
+    const bool restart = rcat::setConfig(catEdit);
+    lv_label_set_text(lblCat, restart ? "Saved: restart the display to switch the UART pads (CW key / CAT)" : "Saved");
+}
+
 // Campo con su nombre encima (el texto de ayuda desaparece al escribir)
 static lv_obj_t* labeledField(lv_obj_t* parent, const char* key, const char* hint, int w, int maxLen, const char* accepted = nullptr) {
     lv_obj_t* b = plain(parent);
@@ -1050,6 +1094,32 @@ static void buildNet() {
     }
     lv_obj_add_style(wrapLabel(c, "gpsd: TCP 2947. Signal K: TCP 8375. Phone app (NMEA server on): empty address, port 10110. "
                                   "Wind instrument and NMEA by UDP: UDP port 10110."), &stKey, 0);
+    {
+        catEdit = rcat::config();
+        lv_obj_t* rc = card(right, "Radio CAT");
+        lv_obj_t* r1c = row(rc);
+        btnCatLink = button(r1c, "", onCatLink, nullptr, L.sz == Size::L ? 200 : 0);
+        btnCatProto = button(r1c, "", onCatProto, nullptr, L.sz == Size::L ? 170 : 0);
+        btnCatBaud = button(r1c, "", onCatBaud, nullptr, L.sz == Size::L ? 150 : 0);
+        lv_obj_t* r2c = row(rc);
+        taCatHost = labeledField(r2c, "rigctld address", "192.168.1.20", wBig, 39);
+        lv_textarea_set_text(taCatHost, catEdit.host);
+        taCatPort = labeledField(r2c, "Port", "4532", wNum, 5, "0123456789");
+        char pb[8];
+        snprintf(pb, sizeof pb, "%d", catEdit.port);
+        lv_textarea_set_text(taCatPort, pb);
+        lv_obj_t* r3c = row(rc);
+        button(r3c, "Save", onCatSave, nullptr, L.sz == Size::L ? 160 : 0, true);
+        lblCat = label(r3c, "");
+        setColor(lblCat, P->acc);
+        showCat();
+        lv_obj_add_style(wrapLabel(rc, rcat::uartAvailable()
+            ? "UART pads: GPIO43 (TX) to the radio's serial input, GPIO44 (RX), GND; the CW key loses them (restart). "
+              "FT-817/818/857/897 (TTL), FT-991A with a MAX3232. rigctld (Hamlib) on a PC or Raspberry for radios with USB CAT "
+              "only, such as the FT-891: rigctld -m 1036 -r /dev/ttyUSB0 -s 4800 -t 4532"
+            : "rigctld (Hamlib) on a PC or Raspberry with the radio, for example the FT-891: rigctld -m 1036 -r /dev/ttyUSB0 -s 4800 -t 4532. "
+              "The tracker screen of the small boards shows and tunes it (page RADIO)."), &stKey, 0);
+    }
 }
 
 static void fmtAgeMs(char* b, size_t n, uint32_t ms) { fmtAge(b, n, (int)(ms / 1000)); }
@@ -1162,6 +1232,11 @@ static void fillLan(uint32_t now) {
     else if (ns.wifi) kvLan.addf("Wi-Fi", P->green, "%s, %d dBm", cf.ssid, ns.rssi);
     else kvLan.addf("Wi-Fi", P->yel, "connecting to %s", cf.ssid);
     if (ns.wifi) kvLan.add("IP", ns.ip);
+    if (rcat::active()) {                                         // emisora por CAT (radiocat)
+        const rcat::State r = rcat::state();
+        if (r.link && r.freq) kvLan.addf("Radio", P->green, "%.3f kHz  %s  VFO %c", r.freq / 1000.0, r.mode.c_str(), r.vfo);
+        else kvLan.add("Radio", rcat::status().c_str(), P->yel);
+    }
     if (cf.tcpKind != net::TCP_OFF) {
         kvLan.addf("Server", ns.tcp ? P->green : P->yel, "%s %s:%d, %s", boat::kindName(cf.tcpKind), cf.host[0] ? cf.host : "gateway", cf.tcpPort,
                    ns.tcp ? "connected" : "waiting");

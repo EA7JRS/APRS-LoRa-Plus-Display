@@ -19,6 +19,7 @@ enum Page : int {
     P_RADAR = 31,         // propia de la pantalla: radar AIS (como el del plotter), tras STATIONS, si hay blancos
     P_APRSRADAR = 32,     // propia de la pantalla: radar APRS (estaciones oidas con posicion), tras STATIONS
     P_NAVTEX = 33,        // propia de la pantalla: mensajes NAVTEX por la red (NRX de Navtex, el plotter o la app), tras TELEMETRY / WIND
+    P_RADIO = 34,         // propia de la pantalla: la emisora por CAT (src/radiocat.*), tras TELEMETRY, si hay enlace
 };
 const char* pageTitle(int p);                 // "MAIN", "MESSAGES"... como en el tracker
 // Alcance del radar AIS (millas): el menor de 0,75 / 1,5 / 3 / 6 / 12 / 24 / 48 que abarca la distancia (con un 10 % de margen)
@@ -70,5 +71,12 @@ HfEstimate hfEstimate(float sfi, double sunElevDeg, double xrayWm2, float bzNt =
 HfState hfBandState(float mhz, const HfEstimate& e, float kp);
 const char* hfStateShort(HfState s);                             // open fair poor abs shut
 double xrayFluxFromClass(const char* cls);                      // "C3.1" -> 3.1e-6 W/m2
+
+// Bandas de aficionado de HF a 70 cm (IARU R1) para el CAT: nombre, limites y la frecuencia de partida al elegirla (FT8)
+struct HamBand { const char* name; uint64_t lo, hi, dial; };
+int hamBandCount();
+const HamBand& hamBand(int i);
+int hamBandOf(uint64_t hz);                                      // -1 = fuera de las bandas
+std::string fmtRadioFreq(uint64_t hz);                           // 14074000 -> "14.074.000"; 432174000 -> "432.174.000"
 
 }  // namespace tf
