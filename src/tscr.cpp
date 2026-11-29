@@ -458,6 +458,12 @@ bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_
 bool wantsMsgs() { return on && page == P_MSG; }
 bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 void goPage(int p) { setPage(p); }
+void openStation(const std::string& call) {
+    for (size_t i = 0; i < M->heard.size(); i++) if (M->heard[i].call == call) { setLastIndex((int)i); break; }
+    setPage(P_LAST);
+    sub = 0;
+    redraw();
+}
 void setSub(int s) { sub = s; redraw(); }
 
 void update() {

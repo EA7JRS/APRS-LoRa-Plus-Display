@@ -47,6 +47,19 @@ int main() {
     // Luna: menguante, ~77 % iluminada
     const MoonInfo mn = moon(1795932960, 37.191512, -3.936701);
     CHECK(!mn.waxing && mn.lit > 0.7 && mn.lit < 0.85 && mn.phase8 == 5 && mn.distKm > 356000 && mn.distKm < 407000);
+    // HF, los mismos valores que las formulas del tracker (pages_core.cpp)
+    CHECK(std::fabs(hfSfiFromSsn(100) - 145.4f) < 0.1f && hfSfiFromSsn(-1) < 0);
+    CHECK(hfWindStorm(5, 500) == 0 && hfWindStorm(1000, 500) == 0 && std::fabs(hfWindStorm(-10, 500) - 5.0f) < 1e-4f && hfWindStorm(-50, 800) == 9);
+    CHECK(std::fabs(hfEffectiveKp(3, -10, 500) - 5.0f) < 1e-4f && hfEffectiveKp(6, -1, 300) == 6);
+    const HfEstimate day = hfEstimate(150, 90, 0), night = hfEstimate(150, -20, 0);
+    CHECK(std::fabs(day.muf - (7 + 85 * 0.06 + 12 + 80 * 0.12)) < 1e-3 && std::fabs(day.luf - (1.5 + 85 * 0.005 + 2 + 80 * 0.015)) < 1e-3);
+    CHECK(std::fabs(night.muf - (7 + 85 * 0.06) * 0.85) < 1e-3 && std::fabs(night.luf - (1.5 + 85 * 0.005) * 0.7) < 1e-3);
+    CHECK(hfEstimate(150, 90, 2e-5).luf > day.luf + 3.9f && std::fabs(hfEstimate(150, -5, 2e-5).luf - night.luf) < 1e-4);
+    CHECK(hfBandState(1.85f, day, 2) == HF_ABSORBED && hfBandState(14.15f, day, 2) == HF_OPEN && hfBandState(28.5f, day, 2) == HF_OPEN);
+    CHECK(hfBandState(28.5f, night, 2) == HF_SHUT && hfBandState(10.12f, night, 2) == HF_FAIR && hfBandState(7.1f, night, 2) == HF_OPEN && hfBandState(14.15f, day, 5) == HF_POOR);
+    EQ(hfStateShort(HF_OPEN), "open"); EQ(hfStateShort(HF_ABSORBED), "abs"); EQ(HF_BANDS[9].name, "10m");
+    CHECK(std::fabs(xrayFluxFromClass("C3.1") - 3.1e-6) < 1e-12 && std::fabs(xrayFluxFromClass("x1") - 1e-4) < 1e-12 && xrayFluxFromClass("Q") == 0);
+
     printf("%d comprobaciones, %d fallos\n", total, fails);
     return fails ? 1 : 0;
 }

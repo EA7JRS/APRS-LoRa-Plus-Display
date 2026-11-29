@@ -79,12 +79,16 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 | Gesture | What it does |
 |---|---|
 | ◀ / ▶, or swipe | Previous / next page (only those the tracker's mode has) |
-| Tap the page | Another view: LAST APRS summary / detail, GPS data / sky, TELEMETRY sensors / alerts / space weather, CLOCK clock / sun / moon / tides. On STATIONS it opens the tapped station |
+| Tap the page | Another view: LAST APRS summary / detail, GPS data / sky, TELEMETRY sensors / alerts / space weather / HF, CLOCK clock / sun / moon / tides. On STATIONS it opens the tapped station |
 | OK | Page menu: the same options as the tracker's long press (`actlist` / `act`) and, at the end, *Display theme* |
 | Hold OK | The mode's home page |
 | Tap the header | Back to the tabs |
 
 **Tides** (fourth CLOCK view, after the sun and the moon): current height and whether it is rising or falling, the day's coefficient (springs / neaps, with the plotter's `ephem`), a curve from 6 h back to 18 h ahead with high and low waters, and the next ones. Sources, in order: IHM (pending), own harmonic computation with the nearest port within 30 km (the port table is still to be filled, with TICON-3) and Open-Meteo Marine over the Network tab Wi-Fi (a model; **not for navigation**).
+
+**HF** (last TELEMETRY view, with space weather and a position): current LUF, optimum working frequency and MUF and the state of the 10 bands from 160 to 10 m (open, fair, poor, absorbed, shut), with the tracker's formulas: solar flux (or sunspots), sun elevation here, X-rays, L1 solar wind and Kp / Hp30. When the app sends the ionosonde MUF, that one is used.
+
+**Emergencies**: a window over any screen, also with the tabs and on the 7B / LCD-7, like the plotter's and the app's: APRS emergency beacon or message, man overboard, AIS distress and collision risk (with distance, bearing, position and text; SILENCE silences the tracker's alarm, STATION opens the station, CLOSE closes it and that station does not reopen it for 10 min) and the own emergency (SOS, EAI, man down: I'M OK and STOP).
 
 **Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 

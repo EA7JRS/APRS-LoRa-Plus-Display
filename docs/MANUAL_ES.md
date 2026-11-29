@@ -80,12 +80,16 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 | Gesto | Qué hace |
 |---|---|
 | ◀ / ▶, o deslizar | Página anterior / siguiente (solo las que tiene el modo del tracker) |
-| Tocar la página | Otra vista: LAST APRS resumen / detalle, GPS datos / cielo, TELEMETRY sensores / avisos / tiempo espacial, CLOCK reloj / sol / luna / mareas. En STATIONS abre la estación tocada |
+| Tocar la página | Otra vista: LAST APRS resumen / detalle, GPS datos / cielo, TELEMETRY sensores / avisos / tiempo espacial / HF, CLOCK reloj / sol / luna / mareas. En STATIONS abre la estación tocada |
 | OK | Menú de la página: las mismas opciones que la pulsación larga del tracker (`actlist` / `act`) y, al final, *Display theme* |
 | Mantener OK | Página de entrada del modo |
 | Tocar la cabecera | Vuelve a las pestañas |
 
 **Mareas** (cuarta vista de CLOCK, tras el sol y la luna): altura de ahora y si sube o baja, coeficiente del día (vivas / muertas, con el `ephem` del plotter), curva de 6 h atrás a 18 h adelante con las pleamares y bajamares, y las siguientes. Fuentes, por orden: IHM (pendiente), cálculo armónico propio con el puerto más cercano a menos de 30 km (la tabla de puertos está por llenar, con TICON-3) y Open-Meteo Marine por la WiFi de la pestaña Network (modelo; **no vale para navegar**).
+
+**HF** (última vista de TELEMETRY, con tiempo espacial y posición): LUF, frecuencia óptima y MUF de ahora y estado de las 10 bandas de 160 a 10 m (abierta, regular, mala, absorbida, cerrada), con las fórmulas del tracker: flujo solar (o manchas solares), altura del sol aquí, rayos X, viento solar de L1 y Kp / Hp30. Si la app manda la MUF de la ionosonda, manda esa.
+
+**Emergencias**: ventana sobre cualquier pantalla, también con las pestañas y en la 7B / LCD-7, como la del plotter y la app: baliza o mensaje de emergencia APRS, hombre al agua, socorro y riesgo de abordaje AIS (con distancia, rumbo, posición y texto; SILENCE calla la alarma del tracker, STATION abre la estación, CLOSE la cierra y esa estación no la vuelve a abrir en 10 min) y la emergencia propia (SOS, EAI, hombre caído: I'M OK y STOP).
 
 **Tema** (*Display theme*, en el menú de OK): automático (claro con el sol arriba en la posición del tracker, oscuro de noche), oscuro, claro y nocturno / táctico en rojo, verde o azul (todo en tonos de un color sobre negro, también los símbolos y la esfera). Se recuerda.
 

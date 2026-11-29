@@ -234,6 +234,10 @@ struct Model {
     bool alertsPending = false;    // faltan paginas
     plotter::SpaceWx space;
     bool spaceOk = false;
+    // lo del evento spacewx que no cabe en plotter::SpaceWx (vista HF): manchas solares, Hp30 de GFZ y la ionosonda (KC2G)
+    float spaceSsn = -1, spaceHp = -1, spaceMuf = -1, spaceFof2 = -1;
+    int64_t spaceHpTime = 0;
+    uint32_t spaceAtMs = 0;
 };
 
 // Aplica una linea JSON recibida del tracker. Devuelve false si no es JSON valido o no es un evento conocido.

@@ -49,4 +49,18 @@ SunInfo sun(int64_t ut, double lat, double lon);              // minutos UTC del
 MoonInfo moon(int64_t ut, double lat, double lon);
 std::string hhmm(int minutesUtc, int offsetMin);                // minutos UTC + desfase -> "07:42"
 
+// Propagacion en HF, las mismas formulas que TELEMETRY > HF del tracker (pages_core.cpp, de sat-aprs): MUF y LUF con el flujo
+// solar, la altura del sol aqui, los rayos X y el viento solar de L1; estado de cada banda con el Kp (o el Hp30)
+struct HfEstimate { float muf = 0, luf = 0; };
+enum HfState { HF_SHUT, HF_FAIR, HF_OPEN, HF_ABSORBED, HF_POOR };
+struct HfBand { const char* name; float mhz; };
+extern const HfBand HF_BANDS[10];
+float hfSfiFromSsn(float ssn);                                   // SFI = 63,7 + 0,728 SSN + 0,00089 SSN^2
+float hfWindStorm(float bzNt, float windKms);                    // tormenta 0..9 del campo electrico Ey = -Bz V
+float hfEffectiveKp(float geomagKp, float bzNt, float windKms);
+HfEstimate hfEstimate(float sfi, double sunElevDeg, double xrayWm2, float bzNt = 1000.0f, float windKms = -1.0f);
+HfState hfBandState(float mhz, const HfEstimate& e, float kp);
+const char* hfStateShort(HfState s);                             // open fair poor abs shut
+double xrayFluxFromClass(const char* cls);                      // "C3.1" -> 3.1e-6 W/m2
+
 }  // namespace tf

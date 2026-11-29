@@ -175,6 +175,12 @@ int main() {
     CHECK(m.view.ap.size() == 3 && m.view.apAtMs == 5000 && m.view.ntx == -1 && m.view.bm == "M" && m.view.hdg == proto::NA && m.view.tla == (double)proto::NA && m.view.tc.empty());
     CHECK(proto::cmdView(13) == "{\"c\":\"view\",\"p\":13}\n" && proto::cmdSubView(2) == "{\"c\":\"sub\",\"view\":2}\n");
 
+    // tiempo espacial con lo de la vista HF
+    m.now = 9000;
+    CHECK(proto::applyEvent(m, R"J({"e":"spacewx","ok":true,"g":0,"kp":[2,3],"sfi":152,"sn":98,"hp":3.7,"ht":1795999000,"mu":17.4,"fo":6.1,"xr":"C2.1","ws":480,"bz":-3.2})J"));
+    CHECK(m.spaceOk && m.spaceSsn == 98 && m.spaceHp > 3.6f && m.spaceHpTime == 1795999000 && m.spaceMuf > 17.3f && m.spaceFof2 > 6 && m.spaceAtMs == 9000);
+    CHECK(proto::applyEvent(m, R"J({"e":"spacewx","ok":true,"sfi":140})J") && m.spaceMuf < 0 && m.spaceSsn < 0);
+
     printf("%d comprobaciones, %d fallos\n", total, fails);
     return fails ? 1 : 0;
 }

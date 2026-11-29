@@ -235,4 +235,52 @@ std::string hhmm(int m, int off) {
     return b;
 }
 
+// ------------------------------------------------------------------ HF (como el tracker)
+const HfBand HF_BANDS[10] = {
+    {"160m", 1.85f}, {"80m", 3.65f}, {"60m", 5.36f}, {"40m", 7.1f}, {"30m", 10.12f},
+    {"20m", 14.15f}, {"17m", 18.1f}, {"15m", 21.2f}, {"12m", 24.93f}, {"10m", 28.5f}};
+
+float hfSfiFromSsn(float r) { return r >= 0 ? 63.7f + 0.728f * r + 0.00089f * r * r : -1; }
+
+float hfWindStorm(float bz, float ws) {
+    if (bz > 900.0f || bz >= 0.0f) return 0.0f;
+    const float v = ws > 0.0f ? ws : 400.0f;
+    float st = -bz * v * 1e-3f;
+    return st < 0 ? 0 : st > 9 ? 9 : st;
+}
+float hfEffectiveKp(float kp, float bz, float ws) { const float w = hfWindStorm(bz, ws); return w > kp ? w : kp; }
+
+HfEstimate hfEstimate(float sfi, double el, double xray, float bz, float ws) {
+    HfEstimate e;
+    const double s = el > 0 ? std::sin(el * M_PI / 180.0) : 0;
+    const double mufBase = 7.0 + (sfi - 65) * 0.06;
+    e.muf = (float)(el > 0 ? mufBase + s * (12.0 + (sfi - 70) * 0.12) : std::fmax(4.5, mufBase * 0.85));
+    const double lufBase = 1.5 + (sfi - 65) * 0.005;
+    double luf = el > 0 ? lufBase + s * (2.0 + (sfi - 70) * 0.015) : std::fmax(1.0, lufBase * 0.7);
+    double dAbs = 0;
+    if (xray > 1e-4) dAbs = 8.0; else if (xray > 1e-5) dAbs = 4.0; else if (xray > 1e-6) dAbs = 1.5; else if (xray > 1e-7) dAbs = 0.5;
+    luf += dAbs * std::pow(s, 0.75);
+    const double storm = hfWindStorm(bz, ws);
+    if (storm > 4.0) luf += 0.3 * (storm - 4.0);
+    e.luf = (float)std::fmax(0.5, luf);
+    return e;
+}
+
+HfState hfBandState(float mhz, const HfEstimate& e, float kp) {
+    if (mhz < e.luf) return HF_ABSORBED;
+    if (mhz > e.muf) return HF_SHUT;
+    if (kp >= 4.5f) return HF_POOR;
+    return mhz <= e.muf * 0.85f ? HF_OPEN : HF_FAIR;
+}
+const char* hfStateShort(HfState s) {
+    switch (s) { case HF_OPEN: return "open"; case HF_FAIR: return "fair"; case HF_ABSORBED: return "abs"; case HF_POOR: return "poor"; default: return "shut"; }
+}
+double xrayFluxFromClass(const char* c) {
+    if (!c || !c[0]) return 0;
+    double base;
+    switch (c[0] | 0x20) { case 'a': base = 1e-8; break; case 'b': base = 1e-7; break; case 'c': base = 1e-6; break; case 'm': base = 1e-5; break; case 'x': base = 1e-4; break; default: return 0; }
+    const double v = atof(c + 1);
+    return base * (v > 0 ? v : 1.0);
+}
+
 }  // namespace tf

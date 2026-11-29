@@ -19,6 +19,7 @@
 #include "tracker_link.h"
 #include "ui_assets.h"
 #include "tscr.h"
+#include "emg_win.h"
 #include <lvgl.h>
 #include <cctype>
 #include <cmath>
@@ -1304,6 +1305,8 @@ void update() {
     if (!M) return;
     // pantalla del tracker: se abre sola al acabar la bienvenida si estaba abierta (o es la de serie de la placa)
     if (lv_screen_active() == scr && tscr::startPending()) tscr::show();
+    // emergencias (alarma del tracker y emergencia propia): ventana sobre cualquier pantalla
+    emg::loop(M, tscr::active() ? tscr::openStation : nullptr);
     if (tscr::active()) {                                           // las pestanas no se ven: solo la ventana de avisos (capa superior)
         tscr::update();
         static uint32_t tWin = 0;

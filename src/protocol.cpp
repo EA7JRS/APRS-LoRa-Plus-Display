@@ -357,7 +357,9 @@ bool applyEvent(Model& m, const char* text) {
         w.kpTime = d["kt"] | (int64_t)0;
         w.sfi = d["sfi"] | -1.0f; w.bz = d["bz"] | 1000.0f; w.bt = d["bt"] | -1.0f; w.windKms = d["ws"] | -1.0f;
         w.xray = S(d["xr"]);
-        m.spaceOk = (d["ok"] | false) && w.valid();
+        m.spaceSsn = d["sn"] | -1.0f; m.spaceHp = d["hp"] | -1.0f; m.spaceHpTime = d["ht"] | (int64_t)0;
+        m.spaceMuf = d["mu"] | -1.0f; m.spaceFof2 = d["fo"] | -1.0f; m.spaceAtMs = m.now;
+        m.spaceOk = (d["ok"] | false) && (w.valid() || m.spaceSsn >= 0);
     } else if (!strcmp(e, "err")) {
         m.lastErrorCmd = S(d["c"]);
         m.lastError = S(d["c"]) + ": " + S(d["msg"]);

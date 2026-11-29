@@ -34,5 +34,6 @@ void update();                  // unas veces por segundo (desde ui::update)
 bool wantsHeard();              // pagina de estaciones a la vista: refrescar heard mas a menudo
 bool wantsMsgs();
 void goPage(int page);          // para el arnes del PC
+void openStation(const std::string& call);   // LAST APRS con esa estacion (ventana de emergencia)
 void setSub(int sub);
 }  // namespace tscr

@@ -432,12 +432,76 @@ static void pSpace(const D& d, const Ctx& c) {
     if (s.windKms > 0) r.row("WIND", fmt("%.0f km/s", s.windKms) + (s.bz < 999 ? fmt("  Bz %+.1f nT", s.bz) : ""));
 }
 
+// HF: MUF / LUF de ahora y estado de las 10 bandas para DX, como TELEMETRY > HF del tracker
+static float hfSfi(const Ctx& c) {
+    const plotter::SpaceWx* s = spaceOf(c);
+    if (s && s->sfi > 0) return s->sfi;
+    return hfSfiFromSsn(c.m->spaceSsn);
+}
+static bool hfAvailable(const Ctx& c) {
+    double la, lo;
+    return hfSfi(c) > 0 && c.ut && ownPos(*c.m, la, lo);
+}
+static void pHf(const D& d, const Ctx& c, std::string& right) {
+    const proto::Model& m = *c.m;
+    const plotter::SpaceWx* sp = spaceOf(c);
+    double la = 0, lo = 0;
+    ownPos(m, la, lo);
+    const SunInfo su = sun(c.ut, la, lo);
+    const float bz = sp ? sp->bz : 1000.0f, ws = sp ? sp->windKms : -1.0f;
+    HfEstimate e = hfEstimate(hfSfi(c), su.alt, sp ? xrayFluxFromClass(sp->xray.c_str()) : 0, bz, ws);
+    const bool measured = m.spaceMuf > 0 && m.spaceAtMs && c.now - m.spaceAtMs < 2 * 3600000UL;
+    if (measured) e.muf = m.spaceMuf;
+    float geo = sp && sp->kpCount ? sp->kpNow() : 0;
+    if (m.spaceHp >= 0 && m.spaceHpTime && c.ut - m.spaceHpTime < 2 * 3600) geo = m.spaceHp > 9 ? 9 : m.spaceHp;   // Hp30 reciente
+    const float kp = hfEffectiveKp(geo, bz, ws);
+    HfState st[10];
+    int best = -1;
+    for (int i = 0; i < 10; i++) { st[i] = hfBandState(HF_BANDS[i].mhz, e, kp); if (st[i] == HF_OPEN || st[i] == HF_POOR) best = i; }
+    right = best >= 0 ? std::string("DX ") + HF_BANDS[best].name : su.alt > 0 ? "day" : "night";
+    // LUF, frecuencia optima (85 % de la MUF) y MUF
+    const int tw = (d.w - 16) / 3, th = lineH(F.big) + lineH(F.lab) + 6;
+    const char* lbl[3] = {"LUF MHz", "FOT MHz", measured ? "MUF MHz (iono)" : "MUF MHz"};
+    const float val[3] = {e.luf, e.muf * 0.85f, e.muf};
+    for (int i = 0; i < 3; i++) {
+        const int x = i * (tw + 8);
+        d.fill(x, 0, tw, th, col::CARD, 8);
+        d.text(x + tw / 2, 2, fmt("%.1f", val[i]), F.big, kp >= 4.5f ? col::ORANGE : col::CYAN, CENTER);
+        d.text(x + tw / 2, 2 + lineH(F.big), lbl[i], F.lab, col::MUTED, CENTER);
+    }
+    // bandas: 160-30 m a la izquierda, 20-10 m a la derecha
+    const int y0 = th + 8, rows = 5, gap = SZ == Size::S ? 3 : 5;
+    const int rh = std::min((d.h - y0 - lineH(F.lab) - 4) / rows, lineH(F.mono) + 14), cw = (d.w - 8) / 2;
+    for (int i = 0; i < 10; i++) {
+        const int x = (i / 5) * (cw + 8), y = y0 + (i % 5) * rh;
+        const uint32_t sc = st[i] == HF_OPEN ? col::GREEN : st[i] == HF_FAIR ? col::YEL : st[i] == HF_POOR ? col::ORANGE : col::FAINT;
+        d.fill(x, y, cw, rh - gap, col::CARD, 6);
+        d.fill(x, y, 6, rh - gap, sc, 3);
+        const int ty = y + (rh - gap - lineH(F.mono)) / 2;
+        d.text(x + 14, ty, HF_BANDS[i].name, F.mono, col::TEXT);
+        d.text(x + cw - 8, ty, hfStateShort(st[i]), F.mono, sc, RIGHT);
+    }
+    d.text(0, d.h - lineH(F.lab), fmt("SFI %.0f  Kp %.1f", hfSfi(c), kp) + (su.alt > 0 ? "  day" : "  night") + "  estimate", F.lab, col::FAINT, LEFT, d.w);
+}
+
+// Vistas de TELEMETRY por orden: sensores, avisos, tiempo espacial y HF (las dos ultimas si hay datos)
+static int wxViewId(const Ctx& c, int sub) {
+    int ids[4], n = 0;
+    ids[n++] = 0; ids[n++] = 1;
+    if (spaceOf(c)) ids[n++] = 2;
+    if (hfAvailable(c)) ids[n++] = 3;
+    return sub >= 0 && sub < n ? ids[sub] : 0;
+}
+static int wxViewCount(const Ctx& c) { return 2 + (spaceOf(c) ? 1 : 0) + (hfAvailable(c) ? 1 : 0); }
+
 static void pWx(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::Model& m = *c.m;
     const proto::View& v = m.view;
     title = "TELEMETRY";
-    if (c.sub == 1) { right = "ALERTS"; pAlerts(d, c); return; }
-    if (c.sub == 2) { right = "SPACE WX"; pSpace(d, c); return; }
+    const int view = wxViewId(c, c.sub);
+    if (view == 1) { right = "ALERTS"; pAlerts(d, c); return; }
+    if (view == 2) { right = "SPACE WX"; pSpace(d, c); return; }
+    if (view == 3) { title = "HF"; pHf(d, c, right); return; }
     const proto::Sensors& s = m.sensors;
     const proto::NetWx& n = s.net;
     // la red propia de la pantalla (internet o LAN) cuando al tracker le falta el dato
@@ -700,7 +764,7 @@ int subViews(int page, const Ctx& c) {
         case P_LAST: return 2;
         case P_GPS: return 2;
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
-        case P_WX: return spaceOf(c) ? 3 : 2;
+        case P_WX: return wxViewCount(c);
         default: return 1;
     }
 }
