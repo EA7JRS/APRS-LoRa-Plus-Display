@@ -108,7 +108,16 @@ Fuente: wiki de Waveshare (docs.waveshare.com/ESP32-S3-Touch-LCD-1.69) y ejemplo
 - Al arrancar se pone SYS_EN alto para que no se apague al soltar PWR con batería.
 - Al CST816T se le quita el modo de dormir solo (registro 0xFE = 1); si no contesta se toma como «soltado».
 
+- **Zumbador pasivo** en GPIO42 por LEDC (`src/sound.cpp`): tonos del tracker y tono local del manipulador; el volumen es el ciclo de trabajo (50 % = máximo). Se deja abajo al arrancar: la FAQ de Waveshare dice que, si queda arriba, el zumbador gasta y calienta el LDO.
+- Hay dos revisiones de la placa (FAQ de Waveshare): la que usa este firmware (zumbador 42, RTC_INT 39, SYS_EN 41, SYS_OUT 40) y una anterior con zumbador 33, RTC_INT 41, SYS_EN 35 y SYS_OUT 36, que no está contemplada.
+
 Sin verificar en la placa: el nivel de SYS_EN (la wiki solo dice que mantiene la alimentación) y la orientación del táctil.
+
+# Manipulador telegráfico (3.5, 2.8B, 1.69, AMOLED 2.06)
+
+Palas o manipulador vertical entre las patillas y masa (resistencia interna hacia arriba; sin nada enchufado no pasa nada). De serie, los pads del UART0, libres porque la consola de estas placas va por el USB nativo: **GPIO44 (RXD) = punto**, **GPIO43 (TXD) = raya**, GND al común. Un manipulador vertical, en el punto. Se cambian por la consola USB: `KEY PINS <punto> <raya>` (-1 = ninguna), `KEY ON`, `KEY OFF`, `KEY?`. La 7B y la LCD-7 no tienen: su UART0 va al CH343 y el resto de patillas salen por transceptores (RS485, CAN) o están en el bus I2C.
+
+Una tarea lee las patillas cada milisegundo con 4 ms de antirrebote (`src/cwkey.cpp`), hace de manipulador automático (`src/cwkey_core.h`, el mismo que la app Android), toca el tono local (seno con rampa de 4 ms en la AMOLED, escrito al ritmo real para que el DMA del I2S no acumule retraso; onda cuadrada en el zumbador de la 1.69; sin tono en la 3.5 y la 2.8B de momento) y, con el tracker enlazado en modo MORSE y `caps.rkey`, manda cada cambio con `{"c":"k","t","d"}`; el tracker lo reproduce con 150 ms de retardo (`kcfg`). Sin probar en las placas.
 
 # Waveshare ESP32-S3-Touch-AMOLED-2.06
 

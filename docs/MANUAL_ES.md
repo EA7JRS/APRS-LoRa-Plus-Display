@@ -105,7 +105,7 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 **Páginas de los modos del tracker** dibujadas aquí con sus datos:
 - **SATELLITE**: el cielo con el satélite (grados en la corona, anillos de 30° y 60°) y en las esquinas elevación, acimut, distancia con la velocidad radial y la cuenta hasta AOS / LOS; tocar = **lo recibido del satélite** (telemetría y paquetes del receptor con Doppler: modo, frecuencia, nivel y cada texto).
 - **DAPNET**: los avisos recibidos (RIC, hace cuánto, nivel y texto; los propios en ámbar, los erróneos en rojo).
-- **MORSE**: el **decodificador CW** del tracker (texto, nivel con SNR, WPM y frecuencia); OK > *Listen CW: start / stop*.
+- **MORSE**: el **decodificador CW** del tracker (texto, nivel con SNR, WPM y frecuencia); OK > *Listen CW: start / stop*. Segunda vista, **MORSE KEY**: el manipulador de la pantalla (3.5, 2.8B, 1.69, AMOLED 2.06): palas o manipulador vertical a masa en GPIO44 (punto) y GPIO43 (raya). Al manipular pasa sola a esa vista: luz de la línea, modo, a dónde va (al tracker en modo MORSE, o solo el tono local) y lo manipulado ya decodificado, con la letra en curso en ámbar. OK > *Key*: encender / apagar, vertical / iámbico A / iámbico B, velocidad, tono local (600, 700, 800 Hz o nada; AMOLED y 1.69) e invertir palas. Para que el tracker emita hay que tener activada la emisión del manipulador en su WebUI (CW); si no, solo suena en él.
 - **FM** (T-TWR): frecuencia, memoria, desplazamiento, tono, potencia, S-metro, satélite y ARTS.
 - **BROADCAST**: frecuencia, emisora RDS, RadioText, nivel, estéreo y volumen.
 - **SSDV**: **la última imagen recibida** (se baja del tracker por trozos y se ajusta a la pantalla); tocar = estado (emisión, recibidas, paquetes).

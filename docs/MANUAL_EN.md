@@ -104,7 +104,7 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 **Tracker mode pages** drawn here with their data:
 - **SATELLITE**: the sky with the satellite (degrees in the outer ring, 30° and 60° rings) and in the corners elevation, azimuth, range with the radial velocity and the countdown to AOS / LOS; tap = **what was received from the satellite** (telemetry and packets from the Doppler receiver: mode, frequency, level and each text).
 - **DAPNET**: the pages received (RIC, how long ago, level and text; own ones in amber, bad ones in red).
-- **MORSE**: the tracker's **CW decoder** (text, level with SNR, WPM and frequency); OK > *Listen CW: start / stop*.
+- **MORSE**: the tracker's **CW decoder** (text, level with SNR, WPM and frequency); OK > *Listen CW: start / stop*. Second view, **MORSE KEY**: the display's own key (3.5, 2.8B, 1.69, AMOLED 2.06): paddles or a straight key to GND on GPIO44 (dot) and GPIO43 (dash). Keying switches to that view: line light, mode, where it goes (to the tracker in MORSE mode, or sidetone only) and what was sent, already decoded, with the current letter in amber. OK > *Key*: on / off, straight / iambic A / iambic B, speed, sidetone (600, 700, 800 Hz or none; AMOLED and 1.69) and swap paddles. For the tracker to transmit, key TX must be on in its WebUI (CW); otherwise it only sounds on the tracker.
 - **FM** (T-TWR): frequency, memory, shift, tone, power, S-meter, satellite and ARTS.
 - **BROADCAST**: frequency, RDS station, RadioText, level, stereo and volume.
 - **SSDV**: **the last image received** (downloaded from the tracker in chunks and fitted to the screen); tap = status (sending, received, packets).

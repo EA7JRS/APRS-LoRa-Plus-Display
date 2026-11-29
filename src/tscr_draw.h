@@ -69,6 +69,14 @@ uint32_t snrColor(int snr);
 uint32_t levelColor(int lv);                                                // avisos: 0 info, 1 amarillo, 2 naranja, 3 rojo
 
 // Paginas (tscr_pages.cpp)
+// manipulador de la propia pantalla (src/cwkey.*), copiado aqui para dibujar sin Arduino
+struct KeyInfo {
+    bool supported = false, on = false, down = false, remote = false, swap = false;
+    int mode = 2, wpm = 20, estWpm = 0, hz = 700, pinDit = -1, pinDah = -1;
+    uint32_t lastMs = 0;
+    std::string sent, pending;
+};
+
 struct Ctx {
     const proto::Model* m;
     uint32_t now;          // millis()
@@ -86,6 +94,7 @@ struct Ctx {
     const tide::Curve* tideNet = nullptr;     // mareas de Open-Meteo bajadas por la WiFi propia
     const char* tideNetStatus = nullptr;
     bool manual = false;                      // rotor movido a mano desde aqui (rotext)
+    KeyInfo key;                              // manipulador de la pantalla (pagina MORSE)
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);

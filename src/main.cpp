@@ -19,6 +19,7 @@
 #include "tscr.h"
 #include "sound.h"
 #include "watch.h"
+#include "cwkey.h"
 #include "tsync.h"
 #include "tides_net.h"
 #include "net.h"
@@ -189,6 +190,7 @@ void setup() {
 
     snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
     watch::begin();
+    cwkey::begin();                                    // manipulador telegrafico en las patillas libres (placas pequenas)
     trk::begin();
     memLog("bluetooth");
 #ifdef UI_RADIO
@@ -261,9 +263,10 @@ static void scheduler() {
     if (now - tSpace > 15 * 60000u) { tSpace = now; trk::send(proto::cmdSimple("spacewx")); }
 }
 
-// Instalador web: por USB contesta a "APRS-INFO?" como el resto de dispositivos APRS LoRa+.
+// Instalador web: por USB contesta a "APRS-INFO?" como el resto de dispositivos APRS LoRa+. Tambien las ordenes del
+// manipulador ("KEY PINS 44 43", "KEY ON", "KEY OFF", "KEY?").
 static void usbInfo() {
-    static char buf[16];
+    static char buf[32];
     static uint8_t n = 0;
     while (Serial.available()) {
         char c = (char)Serial.read();
@@ -271,6 +274,7 @@ static void usbInfo() {
             buf[n] = 0;
             if (n && strcmp(buf, "APRS-INFO?") == 0)
                 Serial.println("APRS-LoRa-Plus: device=display board=" BOARD_ENV " version=" DISPLAY_VERSION " chip=ESP32-S3 ota=0");
+            else if (n) cwkey::console(buf);
             n = 0;
         } else if (n < sizeof(buf) - 1) {
             buf[n++] = c;
@@ -295,6 +299,10 @@ void loop() {
 #endif
     }
     scheduler();
+    {                                                   // manipulador: al tracker solo enlazado, en modo MORSE y con manipulador remoto
+        static uint32_t tk = 0;
+        if (millis() - tk > 200) { tk = millis(); cwkey::setRemote(trk::state() == trk::State::Linked && model.status.mode == 2 && model.info.capRkey); }
+    }
 #ifdef UI_RADIO
     net7::loop();
 #else

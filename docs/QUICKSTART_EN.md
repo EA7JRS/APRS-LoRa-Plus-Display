@@ -46,6 +46,7 @@ The 7 and the 7B do not mix: with the other one's firmware, black screen.
 | Group monitor | — | GM (tracker group watch; OK = GO TO, ping, messages) |
 | SSDV image, satellite, CW, DAPNET | — | SSDV, SATELLITE (tap = received), MORSE, DAPNET |
 | NAVTEX | — | NAVTEX (Navtex NRX over the network; OK = acknowledge SAR) |
+| Telegraph key (3.5, 2.8B, 1.69, AMOLED) | — | Paddles to GPIO44 (dot) / GPIO43 (dash) and GND; MORSE, OK > Key |
 | Sound and buttons (AMOLED 2.06) | — | OK > Display sound; BOOT = next / OK, PWR = silence / screen |
 | Official alerts | Sensors | [F] > WARNINGS |
 | Map | — | MAP |

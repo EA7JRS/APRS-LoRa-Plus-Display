@@ -10,6 +10,7 @@
 #include "tscr_fmt.h"
 #include "tides.h"
 #include "jpeg565.h"
+#include "cwkey_core.h"
 #include <src/lvgl_private.h>
 #include "motion.h"
 #include "wind.h"
@@ -989,8 +990,58 @@ static void pDap(const D& d, const Ctx& c, std::string& title, std::string& righ
     }
 }
 
+// ================================================================ MORSE, vista 2: manipulador de la pantalla
+static void pKey(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const KeyInfo& k = c.key;
+    title = "MORSE KEY";
+    right = fmt("%d WPM", k.mode == 0 && k.estWpm ? k.estWpm : k.wpm);
+    // arriba: luz de la linea, modo y a donde va
+    const int lr = SZ == Size::S ? 9 : 13, ly = lr + 2;
+    d.disc(lr + 2, ly, lr, k.down ? (k.remote ? col::RED : col::AMBER) : col::CARD);
+    if (!k.down) d.arc(lr + 2, ly, lr, 2, col::MUTED);
+    const int tx = 2 * lr + 10;
+    d.text(tx, ly - lineH(F.txt) / 2, std::string(cwk::modeName(k.mode)) + (k.swap ? "  SWAP" : ""), F.txt, col::TEXT, LEFT, d.w - tx);
+    // estado del envio: al tracker (modo MORSE) o solo el tono local
+    std::string st;
+    uint32_t sc = col::MUTED;
+    const bool rejected = c.m->lastErrorCmd == "k" && !c.m->lastError.empty();
+    if (k.remote && rejected) { st = c.m->lastError.substr(c.m->lastError.find(':') == std::string::npos ? 0 : c.m->lastError.find(':') + 2); sc = col::AMBER; }
+    else if (k.remote) { st = "Keying the tracker (MORSE mode)"; sc = col::GREEN; }
+    else if (!c.m->info.capRkey && c.m->info.ok) st = "Tracker without remote key: sidetone only";
+    else st = "Not in MORSE mode: sidetone only";
+    int y = ly + lr + 6;
+    d.text(0, y, st, F.lab, sc, LEFT, d.w);
+    y += lineH(F.lab) + 4;
+    // lo manipulado, decodificado; la letra en curso en ambar
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    const int bottom = d.h - lineH(F.lab) - 2;
+    d.fill(0, y, d.w, bottom - y - 2, col::CARD, 4);
+    if (k.sent.empty() && k.pending.empty())
+        d.text(d.w / 2, (y + bottom) / 2 - lineH(F.txt) / 2, "Paddle or key ready", F.txt, col::MUTED, CENTER);
+    else {
+        std::vector<std::string> ls = wrapLines(k.sent, f, d.w - 12);
+        if (ls.empty()) ls.push_back("");
+        const int n = std::max(1, (bottom - y - 8) / lineH(f));
+        const int from = (int)ls.size() > n ? (int)ls.size() - n : 0;
+        int yy = y + 4;
+        for (int i = from; i < (int)ls.size(); i++, yy += lineH(f)) {
+            const bool lastLine = i == (int)ls.size() - 1;
+            d.text(6, yy, ls[i], f, lastLine ? col::TEXT : col::MUTED);
+            if (lastLine && !k.pending.empty()) {
+                lv_point_t sz;
+                lv_text_get_size(&sz, ls[i].c_str(), f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                d.text(6 + sz.x + 4, yy, k.pending, f, col::AMBER);
+            }
+        }
+    }
+    // abajo: patillas y ayuda
+    d.text(0, bottom + 2, fmt("Dot GPIO%d  Dash GPIO%d", k.pinDit, k.pinDah), F.lab, col::MUTED);
+    d.text(d.w, bottom + 2, "OK > Key", F.lab, col::MUTED, RIGHT);
+}
+
 // ================================================================ MORSE (escucha CW por RF: decodificador del tracker)
 static void pCw(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    if (c.sub == 1 && c.key.supported && c.key.on) { pKey(d, c, title, right); return; }
     const proto::CwRx& w = c.m->cwrx;
     title = "MORSE";
     right = w.on ? (w.wpm ? fmt("%d WPM", w.wpm) : std::string("RX")) : "";
@@ -1710,6 +1761,7 @@ int subViews(int page, const Ctx& c) {
         case P_WX: return wxViewCount(c);
         case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
         case P_SAT: case P_SSDV: return 2;                          // cielo / imagen y lo recibido / estado
+        case P_CW: return c.key.supported && c.key.on ? 2 : 1;      // escucha del tracker y manipulador de la pantalla
         case P_NAVTEX: return 2;                                    // lista y texto (se cambia tocando un mensaje)
         default: return 1;
     }

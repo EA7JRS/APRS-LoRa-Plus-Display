@@ -5,7 +5,7 @@
  * Avisos sonoros de la pantalla con los tonos del tracker (src/tones.h): en las placas con altavoz (AMOLED 2.06: codec
  * ES8311 por I2S y amplificador NS4150B) y, si la lleva, vibracion. Lo que suena lo decide loop() mirando el modelo del
  * tracker: mensaje nuevo, emergencia, cuenta atras del SOS, grupo dentro / fuera de alcance, riesgo de abordaje AIS y la
- * bateria propia baja. En las demas placas no suena nada.
+ * bateria propia baja. Zumbador pasivo en la LCD-1.69 (GPIO42). En las demas placas no suena nada.
  */
 #pragma once
 #include <cstdint>
@@ -25,4 +25,8 @@ void setVolume(int v);
 // Mira el modelo y toca lo que toque; batteryPct / charging: la bateria de la propia pantalla (-1 = sin dato)
 void loop(const proto::Model& m, int batteryPct, bool charging);
 uint32_t lastAlertMs();             // millis() del ultimo aviso importante (para encender la pantalla)
+// Tono local del manipulador (src/cwkey.*): se llama en cada cambio de la linea; mientras se manipula no suenan melodias
+void sidetone(bool keyDown);
+void setSidetoneHz(int hz);         // 300..1200
+int sidetoneHz();
 }

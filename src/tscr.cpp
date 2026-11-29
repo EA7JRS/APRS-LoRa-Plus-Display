@@ -4,6 +4,8 @@
  */
 #include "tscr.h"
 #include "sound.h"
+#include "cwkey.h"
+#include "cwkey_core.h"
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tracker_link.h"
@@ -113,6 +115,11 @@ static void fillCtx() {
     ctx.manual = manualOn();
     ctx.navtex = nvLog;
     ctx.navtexAlarm = nvAlarmFn ? nvAlarmFn() : false;
+    const cwkey::Status k = cwkey::status();
+    ctx.key.supported = k.supported; ctx.key.on = k.on; ctx.key.down = k.down; ctx.key.remote = k.remote; ctx.key.swap = k.swap;
+    ctx.key.mode = k.mode; ctx.key.wpm = k.wpm; ctx.key.estWpm = k.estWpm; ctx.key.hz = k.hz;
+    ctx.key.pinDit = k.pinDit; ctx.key.pinDah = k.pinDah; ctx.key.lastMs = k.lastMs;
+    ctx.key.sent = k.sent; ctx.key.pending = k.pending;
 }
 
 // ------------------------------------------------------------------ dibujo
@@ -516,6 +523,43 @@ static void onCwListen(lv_event_t*) {
     trk::send(proto::Cmd("cwrx").text("s", M->cwrx.on ? "stop" : "start").str());
     closeMenu(nullptr);
 }
+
+// ---- manipulador de la pantalla (palas o vertical en sus patillas libres)
+static void buildKeyMenu();
+static void keyMenuAgain() { closeMenu(nullptr); buildKeyMenu(); redraw(); }
+static void onKeyMenu(lv_event_t*) { keyMenuAgain(); }
+static void onKeyOn(lv_event_t*) { cwkey::setOn(!cwkey::status().on); keyMenuAgain(); }
+static void onKeyMode(lv_event_t* e) { cwkey::setMode((int)(intptr_t)lv_event_get_user_data(e)); keyMenuAgain(); }
+static void onKeyWpm(lv_event_t* e) { cwkey::setWpm(cwkey::status().wpm + (int)(intptr_t)lv_event_get_user_data(e)); keyMenuAgain(); }
+static void onKeySwap(lv_event_t*) { cwkey::setSwap(!cwkey::status().swap); keyMenuAgain(); }
+static void onKeyHz(lv_event_t* e) { cwkey::setHz((int)(intptr_t)lv_event_get_user_data(e)); keyMenuAgain(); }
+static void onKeyClear(lv_event_t*) { cwkey::clearText(); closeMenu(nullptr); redraw(); }
+static void buildKeyMenu() {
+    const cwkey::Status k = cwkey::status();
+    lv_obj_t* p = menuPanel("MORSE KEY");
+    menuButton(p, k.on ? "Key: on" : "Key: off", true, onKeyOn, nullptr, k.on ? col::GREEN : 0);
+    sectionLabel(p, "MODE");
+    lv_obj_t* r = rowBox(p);
+    static const char* const MS[] = {"Strt", "Iamb A", "Iamb B"};  // la 1.69 no tiene sitio para el nombre entero
+    for (int m = 0; m < 3; m++) small(menuButton(r, SZ == Size::S ? MS[m] : cwk::modeName(m), k.on, onKeyMode, (void*)(intptr_t)m, k.mode == m ? col::AMBER : 0), 3);
+    static char wl[24];
+    snprintf(wl, sizeof wl, "SPEED %d WPM", k.wpm);
+    sectionLabel(p, wl);
+    lv_obj_t* w = rowBox(p);
+    static const int STEP[] = {-5, -1, 1, 5};
+    static const char* const STEPN[] = {"-5", "-1", "+1", "+5"};
+    for (int i = 0; i < 4; i++) small(menuButton(w, STEPN[i], k.on && k.mode != 0, onKeyWpm, (void*)(intptr_t)STEP[i]), 4);
+    sectionLabel(p, "SIDETONE");
+    lv_obj_t* t = rowBox(p);
+    static const int HZ[] = {0, 600, 700, 800};
+    static const char* const HZN[] = {"Off", "600 Hz", "700 Hz", "800 Hz"}, * const HZS[] = {"Off", "600", "700", "800"};
+    for (int i = 0; i < 4; i++) small(menuButton(t, SZ == Size::S ? HZS[i] : HZN[i], k.on && snd::available(), onKeyHz, (void*)(intptr_t)HZ[i], k.hz == HZ[i] ? col::AMBER : 0), 4);
+    menuButton(p, k.swap ? "Swap paddles: on" : "Swap paddles: off", k.on && k.mode != 0, onKeySwap, nullptr, k.swap ? col::AMBER : 0);
+    menuButton(p, "Clear the text", !k.sent.empty(), onKeyClear, nullptr);
+    static char pins[64];
+    snprintf(pins, sizeof pins, "Dot GPIO%d, dash GPIO%d, to GND", k.pinDit, k.pinDah);
+    sectionLabel(p, pins);
+}
 static void buildMenu() {
     if (page == P_TEAM && M->view.group) { buildGmMenu(); return; }    // GM: las acciones del grupo, hechas aqui
     lv_obj_t* p = menuPanel(pageTitle(page));
@@ -531,8 +575,14 @@ static void buildMenu() {
         for (const proto::Action& a : ap->items) menuButton(p, a.l.c_str(), a.ok, onAct, (void*)a.n.c_str());
     if (page == P_NAVTEX && nvAlarmFn && nvAlarmFn() && nvAckFn)   // NAVTEX: reconocer la alarma de busqueda y salvamento
         menuButton(p, "Acknowledge SAR alarm", true, onSarAck, nullptr, col::RED);
-    if (page == P_CW) {                                             // escucha CW del tracker (orden cwrx)
+    if (page == P_CW) {                                             // escucha CW del tracker (orden cwrx) y manipulador propio
         menuButton(p, M->cwrx.on ? "Listen CW: stop" : "Listen CW: start", true, onCwListen, nullptr, col::GREEN);
+        if (cwkey::status().supported) {
+            static char kb[48];
+            const cwkey::Status k = cwkey::status();
+            snprintf(kb, sizeof kb, "Key: %s", k.on ? (std::string(cwk::modeName(k.mode)) + ", " + std::to_string(k.wpm) + " WPM").c_str() : "off");
+            menuButton(p, kb, true, onKeyMenu, nullptr, col::CYAN);
+        }
     }
     // de la propia pantalla (no del tracker): el tema
     static char th[40];
@@ -729,9 +779,22 @@ static bool manualOn() { return manOn; }
 void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }
 void okKey() { closeMenu(nullptr); onOk(nullptr); }
 void tick() {                                                        // luces de la cabecera: repintar cada 100 ms mientras se muevan
-    if (!on || !hdr || !M || !lightsBusy()) return;
-    static uint32_t hl = 0;
+    if (!on || !hdr || !M) return;
     const uint32_t now = nowMs();
+    // manipulador: al empezar a manipular en MORSE se pasa a su vista; la pagina se repinta con cada cambio (100 ms como mucho)
+    static uint32_t keyMs = 0, keyLen = 0, kr = 0;
+    static bool keySeen = false;
+    if (page == P_CW && !menu) {
+        const cwkey::Status k = cwkey::status();
+        if (!keySeen) { keySeen = true; keyMs = k.lastMs; keyLen = (uint32_t)k.sent.size(); }
+        if (k.on && (k.lastMs != keyMs || k.sent.size() != keyLen) && now - kr >= 100) {
+            if (k.lastMs != keyMs && sub == 0) sub = 1;
+            keyMs = k.lastMs; keyLen = (uint32_t)k.sent.size(); kr = now;
+            redraw();
+        }
+    }
+    if (!lightsBusy()) return;
+    static uint32_t hl = 0;
     if (now - hl >= 100) { hl = now; lv_obj_invalidate(hdr); }
 }
 void keyOk() { onOk(nullptr); }                                     // boton fisico: como OK (otra vez cierra el menu)
