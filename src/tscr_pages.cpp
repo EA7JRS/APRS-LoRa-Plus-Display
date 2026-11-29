@@ -419,37 +419,14 @@ static void pWind(const D& d, const Ctx& c, std::string& title, std::string& rig
     it.push_back({"TWA", w.truAngle ? fmt("%.0f\xC2\xB0%s", std::fabs(w.twa), w.twa < 0 ? " P" : " S") : std::string("--"), 0x4DA3FF, ""});
     it.push_back({"TWS kn", w.tru ? fmt("%.1f", w.tws) : std::string("--"), w.inet ? col::AMBER : col::TEXT, w.tru ? fmt("F%d", plotter::beaufort(w.tws)) : ""});
     it.push_back({"TWD", w.truDir ? fmt("%03.0f\xC2\xB0", wrap360(w.twd)) : std::string("--"), col::TEXT, w.truDir ? cardinal16(w.twd) : ""});
-    if (SZ == Size::M) {                                            // columna: la rosa a la izquierda y los cinco datos a la derecha
-        const int R = d.h / 2 - 2, cx = R + 2;
-        rose(d, cx, d.h / 2, R, w);
-        const int x = 2 * R + 14, cw = d.w - x, rh = d.h / 5;
-        for (int i = 0; i < 5; i++) {
-            d.fill(x, i * rh, cw, rh - 4, col::CARD, 6);
-            d.text(x + 8, i * rh + 2, it[i].k, F.lab, col::MUTED);
-            if (!it[i].sub.empty()) d.text(x + 8, i * rh + rh - 6 - lineH(F.lab), it[i].sub, F.lab, col::MUTED);
-            d.text(x + cw - 8, i * rh + (rh - 4 - lineH(F.monoL)) / 2, it[i].v, F.monoL, it[i].c, RIGHT);
-        }
-    } else if (SZ == Size::P) {                                     // rosa arriba y una rejilla de datos debajo
-        const int rh0 = lineH(F.monoL) + 14;
-        const int R = std::min(d.w / 2 - 4, (d.h - 3 * rh0 - 10) / 2);
-        rose(d, d.w / 2, R + 2, R, w);
-        const int y0 = 2 * R + 10, cw = (d.w - 8) / 2, rh = (d.h - y0) / 3;
-        for (int i = 0; i < 5; i++) {
-            const int x = (i % 2) * (cw + 8), y = y0 + (i / 2) * rh;
-            const int ww = i == 4 ? d.w : cw;
-            d.fill(x, y, ww, rh - 6, col::CARD, 8);
-            d.text(x + 10, y + (rh - 6) / 2 - lineH(F.lab) + (it[i].sub.empty() ? lineH(F.lab) / 2 : 0), it[i].k, F.lab, col::MUTED);
-            if (!it[i].sub.empty()) d.text(x + 10, y + (rh - 6) / 2, it[i].sub, F.lab, col::MUTED);
-            d.text(x + ww - 10, y + (rh - 6 - lineH(F.monoL)) / 2, it[i].v, F.monoL, it[i].c, RIGHT);
-        }
-    } else {                                                        // 1.69: rosa centrada y los datos en las esquinas
-        const int R = std::min(d.w, d.h) / 2 - 16;
-        rose(d, d.w / 2, d.h / 2, R, w);
-        corner(d, false, false, "AWA", it[0].v, F.mono, it[0].c);
-        corner(d, true, false, "AWS kn", it[1].v, F.mono, col::TEXT);
-        corner(d, false, true, "TWA", it[2].v, F.mono, it[2].c);
-        corner(d, true, true, "TWS kn", it[3].v, F.mono, it[3].c, it[3].sub);
-    }
+    // rosa centrada y los datos en las esquinas (como COMPASS): aparente arriba, real abajo, la direccion bajo el angulo real
+    const int R = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 16 : 10);
+    rose(d, d.w / 2, d.h / 2, R, w);
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    corner(d, false, false, "AWA", it[0].v, f, it[0].c);
+    corner(d, true, false, "AWS kn", it[1].v, f, col::TEXT);
+    corner(d, false, true, "TWA", it[2].v, f, it[2].c, w.truDir ? "TWD " + it[4].v + " " + it[4].sub : "", col::MUTED);
+    corner(d, true, true, "TWS kn", it[3].v, f, it[3].c, it[3].sub);
     if (!w.app && !w.tru) d.text(d.w / 2, d.h - lineH(F.lab), "No wind data (Network tab or tracker)", F.lab, col::MUTED, CENTER);
 }
 
