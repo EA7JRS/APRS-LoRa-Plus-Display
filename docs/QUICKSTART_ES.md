@@ -46,6 +46,7 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | Monitor de grupo | — | GM (vigilancia de grupo del tracker; OK = GO TO, ping, mensajes) |
 | Imagen SSDV, satélite, CW, DAPNET | — | SSDV, SATELLITE (tocar = recibido), MORSE, DAPNET |
 | NAVTEX | — | NAVTEX (NRX de Navtex por la red; OK = reconocer SAR) |
+| TLE del tracker por la WiFi de la pantalla | — | SATELLITE, OK > Satellite data (WiFi); 7B v2: Satellites > DATA |
 | Manipulador telegráfico (3.5, 2.8B, 1.69, AMOLED) | — | Palas a GPIO44 (punto) / GPIO43 (raya) y GND; MORSE, OK > Key |
 | Sonido y botones (AMOLED 2.06) | — | OK > Display sound; BOOT = siguiente / OK, PWR = callar / pantalla |
 | Avisos oficiales | Sensors | [F] > WARNINGS |

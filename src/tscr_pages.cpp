@@ -1028,6 +1028,10 @@ static void pSat(const D& d, const Ctx& c, std::string& title, std::string& righ
         d.text(0, 0, head, F.lab, r.on ? col::GREEN : col::MUTED, LEFT, d.w);
         int y = lineH(F.lab) + 2;
         if (r.on) { d.text(0, y, fmt("%d packets  %d dBm  %s", r.n, r.rssi, sMeter(r.rssi).c_str()), F.lab, col::MUTED); y += lineH(F.lab) + 4; }
+        if (!c.satUpd.empty() && c.satUpdPhase != 0) {             // archivo de satelites por la WiFi de la pantalla
+            d.text(0, y, c.satUpd, F.lab, c.satUpdPhase == 5 ? col::AMBER : c.satUpdPhase == 4 ? col::GREEN : col::CYAN, LEFT, d.w);
+            y += lineH(F.lab) + 4;
+        }
         if (r.lines.empty()) { d.text(d.w / 2, y + 10, "Nothing received yet", F.txt, col::MUTED, CENTER); return; }
         for (int i = (int)r.lines.size() - 1; i >= 0 && y < d.h; i--) {     // lo mas nuevo arriba
             for (const std::string& ln : wrapLines(r.lines[i], f, d.w - 8)) {

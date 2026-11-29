@@ -3,11 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * SAT (SatTab.kt de la app): paso en curso con brujula, AZ / EL y AOS / LOS; lista de satelites del tracker con categorias,
- * favoritos y eleccion; receptor con Doppler y ajuste fino; emision (con confirmacion); rotor del tracker: fuente y objetivos.
+ * favoritos y eleccion; receptor con Doppler y ajuste fino; emision (con confirmacion); rotor del tracker: fuente y objetivos;
+ * DATA: el archivo de satelites del tracker bajado por la WiFi de la pantalla (src/satupd.*).
  */
 #ifdef UI_RADIO
 #include "r7.h"
 #include "net7.h"
+#include "satupd.h"
+#include "satfile.h"
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -15,8 +18,8 @@
 namespace r7 {
 
 static Compass* sComp;
-static lv_obj_t *sName, *sAz, *sEl, *sPass, *sFav, *sTabs[4], *sPages[4], *sCatRow, *sTxRow, *sRxBtn, *sRxInfo, *sRxLog, *sTxRow2, *sTxText;
-static lv_obj_t *sSrcRow, *sTgtRow, *sRotInfo, *sNotSat;
+static lv_obj_t *sName, *sAz, *sEl, *sPass, *sFav, *sTabs[5], *sPages[5], *sCatRow, *sTxRow, *sRxBtn, *sRxInfo, *sRxLog, *sTxRow2, *sTxText;
+static lv_obj_t *sSrcRow, *sTgtRow, *sRotInfo, *sNotSat, *sDataInfo, *sDataBtn, *sGrpRow, *sAutoRow, *sTleInfo;
 static List sList;
 static int sTab = 0, sRxTx = 0, sTxTx = 0;
 static std::string txShown, tgtShown;
@@ -72,6 +75,17 @@ static void onTx(lv_event_t* e) {
 static void onSrc(lv_event_t* e) { send(proto::Cmd("tgt").num("src", (int)(intptr_t)lv_event_get_user_data(e)).str()); }
 static void onTgt(lv_event_t* e) { send(proto::Cmd("tgt").num("sel", (int)(intptr_t)lv_event_get_user_data(e)).str()); }
 static void onPredict(lv_event_t*) { send(proto::Cmd("tgt").flag("pr", !M->targets.pr).str()); }
+static void onSatData(lv_event_t*) { satupd::request(); requestRefresh(); }
+static void onGroup(lv_event_t* e) {
+    const char c = (char)(intptr_t)lv_event_get_user_data(e);
+    std::string g = satupd::groups();
+    const size_t at = g.find(c);
+    if (at == std::string::npos) g += c; else g.erase(at, 1);
+    satupd::setGroups(g);
+    requestRefresh();
+}
+static const int AUTO_D[] = {0, 2, 3, 7};
+static void onAuto(lv_event_t* e) { satupd::setAutoDays((int)(intptr_t)lv_event_get_user_data(e)); requestRefresh(); }
 
 static void buildSat(lv_obj_t* root) {
     lv_obj_t* tr;
@@ -101,9 +115,9 @@ static void buildSat(lv_obj_t* root) {
     lv_obj_set_height(right, LV_PCT(100));
     sNotSat = wrap(right, "", &app_text_18, P->amber);
     lv_obj_t* cr = row(right, 8);
-    static const char* tn[] = {"LIST", "RECEIVER", "TRANSMIT", "ROTOR"};
-    for (int i = 0; i < 4; i++) { sTabs[i] = chip(cr, tn[i], i == sTab, onTab, (void*)(intptr_t)i, 42); lv_obj_set_flex_grow(sTabs[i], 1); }
-    for (int i = 0; i < 4; i++) {
+    static const char* tn[] = {"LIST", "RECEIVER", "TRANSMIT", "ROTOR", "DATA"};
+    for (int i = 0; i < 5; i++) { sTabs[i] = chip(cr, tn[i], i == sTab, onTab, (void*)(intptr_t)i, 42); lv_obj_set_flex_grow(sTabs[i], 1); }
+    for (int i = 0; i < 5; i++) {
         sPages[i] = panel(right, 12);
         lv_obj_set_flex_grow(sPages[i], 1);
         lv_obj_set_height(sPages[i], 10);
@@ -159,6 +173,20 @@ static void buildSat(lv_obj_t* root) {
     sTgtRow = row(sPages[3], 6);
     lv_obj_set_flex_flow(sTgtRow, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(sTgtRow, 6, 0);
+    // archivo de satelites por la WiFi de la pantalla
+    wrap(sPages[4], "The display downloads the satellite list (TLE from CelesTrak, transmitters from SatNOGS) with its WiFi and sends it to the tracker, as the app does.", &app_text_18, P->muted);
+    sTleInfo = text(sPages[4], "", &app_cond_18, P->subText);
+    sDataBtn = button(sPages[4], "UPDATE NOW", onSatData, nullptr, 0, 52, P->green);
+    sDataInfo = wrap(sPages[4], "", &app_text_20, P->subText);
+    text(sPages[4], "Groups", &app_cond_18, P->muted);
+    sGrpRow = row(sPages[4], 6);
+    lv_obj_set_flex_flow(sGrpRow, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(sGrpRow, 6, 0);
+    for (const satfile::Group& g : satfile::GROUPS) chip(sGrpRow, g.name, false, onGroup, (void*)(intptr_t)g.c, 40, P->amber);
+    text(sPages[4], "Automatic, when the tracker's TLE are older than", &app_cond_18, P->muted);
+    sAutoRow = row(sPages[4], 6);
+    static const char* an[] = {"OFF", "2 DAYS", "3 DAYS", "7 DAYS"};
+    for (int i = 0; i < 4; i++) chip(sAutoRow, an[i], false, onAuto, (void*)(intptr_t)AUTO_D[i], 40, P->amber);
 }
 
 static std::string clock(uint32_t ep) {
@@ -185,7 +213,22 @@ static void refreshSat() {
                  s.stamp.empty() ? "" : "\nData ", s.stamp.c_str());
         setText(sPass, b);
     } else setText(sPass, linked() ? "Choose a satellite in the list." : "Tracker not linked.");
-    for (int i = 0; i < 4; i++) { chipSet(sTabs[i], i == sTab); show(sPages[i], i == sTab); }
+    for (int i = 0; i < 5; i++) { chipSet(sTabs[i], i == sTab); show(sPages[i], i == sTab); }
+    if (sTab == 4) {
+        const satupd::Status su = satupd::status();
+        if (su.phase == satupd::SEND) snprintf(b, sizeof b, "Sending %u / %u \xC2\xB7 %s", (unsigned)su.done, (unsigned)su.total, su.text.c_str());
+        else snprintf(b, sizeof b, "%s", su.text.empty() ? "Not updated from this display yet." : su.text.c_str());
+        setText(sDataInfo, b);
+        setColor(sDataInfo, su.phase == satupd::FAILED ? P->amber : su.phase == satupd::DONE ? P->green : P->subText);
+        setText(lv_obj_get_child(sDataBtn, 0), satupd::busy() ? "UPDATING..." : "UPDATE NOW");
+        if (s.ok && s.tle >= 0) snprintf(b, sizeof b, "Tracker: TLE %.1f days old%s%s", s.tle, s.stamp.empty() ? "" : " \xC2\xB7 data ", s.stamp.c_str());
+        else snprintf(b, sizeof b, "Tracker: %s", M->info.capSatFav ? "no satellite chosen" : "no SAT mode in this tracker");
+        setText(sTleInfo, b);
+        const std::string g = satupd::groups();
+        for (uint32_t i = 0; i < lv_obj_get_child_count(sGrpRow) && i < sizeof satfile::GROUPS / sizeof satfile::GROUPS[0]; i++)
+            chipSet(lv_obj_get_child(sGrpRow, i), g.find(satfile::GROUPS[i].c) != std::string::npos, P->amber);
+        for (int i = 0; i < 4; i++) chipSet(lv_obj_get_child(sAutoRow, i), satupd::autoDays() == AUTO_D[i], P->amber);
+    }
     if (sTab == 0) {
         for (uint32_t i = 0; i < lv_obj_get_child_count(sCatRow); i++) chipSet(lv_obj_get_child(sCatRow, i), (int)i == s.cat);
         sList.begin();

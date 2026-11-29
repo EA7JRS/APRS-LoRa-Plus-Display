@@ -6,6 +6,8 @@
 #include "sound.h"
 #include "cwkey.h"
 #include "cwkey_core.h"
+#include "satupd.h"
+#include "satfile.h"
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tracker_link.h"
@@ -120,6 +122,9 @@ static void fillCtx() {
     ctx.key.mode = k.mode; ctx.key.wpm = k.wpm; ctx.key.estWpm = k.estWpm; ctx.key.hz = k.hz;
     ctx.key.pinDit = k.pinDit; ctx.key.pinDah = k.pinDah; ctx.key.lastMs = k.lastMs;
     ctx.key.sent = k.sent; ctx.key.pending = k.pending;
+    const satupd::Status su = satupd::status();
+    ctx.satUpdPhase = su.phase;
+    ctx.satUpd = su.phase == satupd::SEND ? "Sending satellites " + std::to_string(su.total ? su.done * 100 / su.total : 0) + " %" : su.text;
 }
 
 // ------------------------------------------------------------------ dibujo
@@ -524,6 +529,48 @@ static void onCwListen(lv_event_t*) {
     closeMenu(nullptr);
 }
 
+// ---- satelites del tracker al dia por la WiFi de la pantalla (src/satupd.*)
+static void buildSatDataMenu();
+static void satDataAgain() { closeMenu(nullptr); buildSatDataMenu(); }
+static void onSatDataMenu(lv_event_t*) { satDataAgain(); }
+static void onSatDataNow(lv_event_t*) { satupd::request(); satDataAgain(); }
+static void onSatGroup(lv_event_t* e) {
+    const char c = (char)(intptr_t)lv_event_get_user_data(e);
+    std::string g = satupd::groups();
+    const size_t at = g.find(c);
+    if (at == std::string::npos) g += c; else g.erase(at, 1);
+    satupd::setGroups(g);
+    satDataAgain();
+}
+static void onSatAuto(lv_event_t* e) { satupd::setAutoDays((int)(intptr_t)lv_event_get_user_data(e)); satDataAgain(); }
+static void buildSatDataMenu() {
+    lv_obj_t* p = menuPanel("SATELLITE DATA");
+    const satupd::Status st = satupd::status();
+    static char line[160];
+    if (st.phase == satupd::SEND) snprintf(line, sizeof line, "Sending %u / %u  -  %s", (unsigned)st.done, (unsigned)st.total, st.text.c_str());
+    else snprintf(line, sizeof line, "%s", st.text.empty() ? "Downloads the list with this display's WiFi and sends it to the tracker" : st.text.c_str());
+    lv_obj_t* l = lv_label_create(p);
+    lv_label_set_text(l, line);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_style_text_font(l, F.txt, 0);
+    lv_obj_set_style_text_color(l, C(st.phase == satupd::FAILED ? col::AMBER : st.phase == satupd::DONE ? col::GREEN : col::MUTED), 0);
+    menuButton(p, satupd::busy() ? "Updating..." : "Update now (WiFi)", !satupd::busy(), onSatDataNow, nullptr, col::GREEN);
+    static char tle[48];
+    if (M->sat.ok && M->sat.tle >= 0) { snprintf(tle, sizeof tle, "TLE of the tracker: %.1f days old", M->sat.tle); sectionLabel(p, tle); }
+    sectionLabel(p, "GROUPS");
+    lv_obj_t* r = rowBox(p);
+    const std::string g = satupd::groups();
+    const int per = SZ == Size::S ? 2 : 3;
+    for (const satfile::Group& x : satfile::GROUPS)
+        small(menuButton(r, x.name, true, onSatGroup, (void*)(intptr_t)x.c, g.find(x.c) != std::string::npos ? col::AMBER : 0), per);
+    sectionLabel(p, "AUTOMATIC (TLE OLDER THAN)");
+    lv_obj_t* a = rowBox(p);
+    static const int D[] = {0, 2, 3, 7};
+    static const char* const DN[] = {"Off", "2 days", "3 days", "7 days"};
+    for (int i = 0; i < 4; i++) small(menuButton(a, DN[i], true, onSatAuto, (void*)(intptr_t)D[i], satupd::autoDays() == D[i] ? col::AMBER : 0), 4);
+}
+
 // ---- manipulador de la pantalla (palas o vertical en sus patillas libres)
 static void buildKeyMenu();
 static void keyMenuAgain() { closeMenu(nullptr); buildKeyMenu(); redraw(); }
@@ -575,6 +622,12 @@ static void buildMenu() {
         for (const proto::Action& a : ap->items) menuButton(p, a.l.c_str(), a.ok, onAct, (void*)a.n.c_str());
     if (page == P_NAVTEX && nvAlarmFn && nvAlarmFn() && nvAckFn)   // NAVTEX: reconocer la alarma de busqueda y salvamento
         menuButton(p, "Acknowledge SAR alarm", true, onSarAck, nullptr, col::RED);
+    if (page == P_SAT && M->info.capSatFav) {                       // archivo de satelites del tracker por la WiFi de la pantalla
+        static char sb[48];
+        const satupd::Status st = satupd::status();
+        snprintf(sb, sizeof sb, "Satellite data (WiFi)%s", st.phase == satupd::SEND ? ": sending" : satupd::busy() ? ": working" : "");
+        menuButton(p, sb, true, onSatDataMenu, nullptr, col::CYAN);
+    }
     if (page == P_CW) {                                             // escucha CW del tracker (orden cwrx) y manipulador propio
         menuButton(p, M->cwrx.on ? "Listen CW: stop" : "Listen CW: start", true, onCwListen, nullptr, col::GREEN);
         if (cwkey::status().supported) {

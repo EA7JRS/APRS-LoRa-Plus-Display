@@ -255,6 +255,8 @@ struct Model {
     std::string netReq;         // ultimo 'netreq' ("wx" o "sat"); lo vacia quien lo atiende
     std::string lastOk, lastError, lastErrorCmd;
     uint32_t okSeq = 0, errSeq = 0;
+    uint32_t satDataOk = 0, satDataErr = 0;   // respuestas a satdata (subida del archivo de satelites, src/satupd.*)
+    std::string satDataErrMsg;
     uint32_t revision = 0;      // sube con cada cambio: la interfaz solo repinta si cambia
     // Avisos oficiales del tracker (eventos "alertsv", "alerts", "spacewx"; los descarga la app con su internet o los decodifica la T-TWR)
     std::vector<plotter::Alert> alerts;

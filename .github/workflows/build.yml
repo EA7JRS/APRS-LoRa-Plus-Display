@@ -65,6 +65,8 @@ jobs:
                   /tmp/test_cwkey
                   g++ -std=c++17 -Wall -Wextra -Werror -I src test/test_satdec.cpp src/satdec.cpp -o /tmp/test_satdec
                   /tmp/test_satdec
+                  g++ -std=c++17 -Wall -Wextra -Werror -I src test/test_satfile.cpp src/satfile.cpp -o /tmp/test_satfile
+                  /tmp/test_satfile
                   g++ -std=c++17 -Wall -Wextra -Werror -I src -I lib/plotter_core/src test/test_tides.cpp src/tides.cpp lib/plotter_core/src/ephem.cpp lib/plotter_core/src/celnav.cpp lib/plotter_core/src/astro.cpp lib/plotter_core/src/geo.cpp -o /tmp/test_tides
                   /tmp/test_tides
 

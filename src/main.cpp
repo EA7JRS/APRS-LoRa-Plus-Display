@@ -20,6 +20,7 @@
 #include "sound.h"
 #include "watch.h"
 #include "cwkey.h"
+#include "satupd.h"
 #include "tsync.h"
 #include "tides_net.h"
 #include "net.h"
@@ -190,7 +191,8 @@ void setup() {
 
     snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
     watch::begin();
-    cwkey::begin();                                    // manipulador telegrafico en las patillas libres (placas pequenas)
+    cwkey::begin();
+    satupd::begin(&model);                             // satelites del tracker al dia por la WiFi de la pantalla                                    // manipulador telegrafico en las patillas libres (placas pequenas)
     trk::begin();
     memLog("bluetooth");
 #ifdef UI_RADIO
@@ -299,6 +301,7 @@ void loop() {
 #endif
     }
     scheduler();
+    satupd::loop();
     {                                                   // manipulador: al tracker solo enlazado, en modo MORSE y con manipulador remoto
         static uint32_t tk = 0;
         if (millis() - tk > 200) { tk = millis(); cwkey::setRemote(trk::state() == trk::State::Linked && model.status.mode == 2 && model.info.capRkey); }

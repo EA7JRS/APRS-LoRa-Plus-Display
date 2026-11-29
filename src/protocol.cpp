@@ -412,9 +412,11 @@ bool applyEvent(Model& m, const char* text) {
         m.lastErrorCmd = S(d["c"]);
         m.lastError = S(d["c"]) + ": " + S(d["msg"]);
         m.errSeq++;
+        if (m.lastErrorCmd == "satdata") { m.satDataErr++; m.satDataErrMsg = S(d["msg"]); }
     } else if (!strcmp(e, "ok")) {
         m.lastOk = S(d["c"]);
         m.okSeq++;
+        if (m.lastOk == "satdata") m.satDataOk++;
     } else {
         known = false;
     }

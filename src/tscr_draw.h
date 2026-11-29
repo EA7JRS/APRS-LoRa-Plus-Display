@@ -95,6 +95,8 @@ struct Ctx {
     const char* tideNetStatus = nullptr;
     bool manual = false;                      // rotor movido a mano desde aqui (rotext)
     KeyInfo key;                              // manipulador de la pantalla (pagina MORSE)
+    std::string satUpd;                       // archivo de satelites por la WiFi de la pantalla (src/satupd.*): lo que pasa
+    int satUpdPhase = 0;                      // satupd::Phase
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);
