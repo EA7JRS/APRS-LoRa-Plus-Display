@@ -103,6 +103,14 @@ void D::tri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t
     lv_draw_triangle(L, &t);
 }
 
+void D::image(int x, int y, const lv_image_dsc_t* img) const {
+    lv_draw_image_dsc_t id;
+    lv_draw_image_dsc_init(&id);
+    id.src = img;
+    lv_area_t a = {ox + x, oy + y, ox + x + (int)img->header.w - 1, oy + y + (int)img->header.h - 1};
+    lv_draw_image(L, &id, &a);
+}
+
 int textW(const char* s, const lv_font_t* f) {
     lv_point_t p;
     lv_text_get_size(&p, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);

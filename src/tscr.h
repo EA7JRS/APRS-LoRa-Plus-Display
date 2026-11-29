@@ -11,6 +11,7 @@
 #include "protocol.h"
 #include "store.h"
 #include "aistargets.h"
+#include "navtex.h"
 #include "tides.h"
 
 #if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206) || defined(TSCR_PREVIEW)
@@ -22,6 +23,8 @@ namespace tscr {
 void begin(proto::Model* model, bool startOn, void (*save)(bool on));
 void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source));   // red propia (pestana Network)
 void setLanAis(const plotter::AisTargets* t);                    // blancos AIS de la red propia (radar)
+// NAVTEX de la red propia (boat::navtex): mensajes, alarma de busqueda y salvamento y su reconocimiento
+void setNavtex(const plotter::NavtexLog* log, bool (*alarm)(), void (*ack)());
 void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space);
 void setClockSource(const char* (*fn)());
 void setTides(const tide::Curve* net, const char* (*status)());   // Open-Meteo por la WiFi propia (tides_net)

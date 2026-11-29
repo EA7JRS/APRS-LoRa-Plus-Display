@@ -101,13 +101,23 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 
 **GM** (group monitor; it is the tracker's GROUP page, with group watch enabled in its WebUI > Station > Group watch): radar with the members numbered (green = in range, hollow red = out, grey = not known yet), the group's maximum distance in red and, in the corners, how many are in range, the range, the nearest one and how many are out. Tapping the page switches to the list (state, distance and bearing or how long since heard). **OK** opens the actions: per member, GO TO (the tracker goes to COMPASS with it as the target), PING and quick messages (QSL, 73, TNX, WAIT, CALL ME, QSY…); and for everyone in range, PING ALL and the same messages.
 
+**Tracker mode pages** drawn here with their data:
+- **SATELLITE**: the sky with the satellite (degrees in the outer ring, 30° and 60° rings) and in the corners elevation, azimuth, range with the radial velocity and the countdown to AOS / LOS; tap = **what was received from the satellite** (telemetry and packets from the Doppler receiver: mode, frequency, level and each text).
+- **DAPNET**: the pages received (RIC, how long ago, level and text; own ones in amber, bad ones in red).
+- **MORSE**: the tracker's **CW decoder** (text, level with SNR, WPM and frequency); OK > *Listen CW: start / stop*.
+- **FM** (T-TWR): frequency, memory, shift, tone, power, S-meter, satellite and ARTS.
+- **BROADCAST**: frequency, RDS station, RadioText, level, stereo and volume.
+- **SSDV**: **the last image received** (downloaded from the tracker in chunks and fitted to the screen); tap = status (sending, received, packets).
+
+**NAVTEX** (the screen's own page, after WIND / TELEMETRY; shown when there are messages): the messages arriving on the screen's own network in NRX sentences from EA7JRS's **Navtex** receiver, the plotter or the APRS LoRa+ app (Network tab: the screen's UDP as Navtex's UDP destination, or its TCP server as the NMEA server). List with the subject's colour strip (D red: search and rescue; A, B, L amber; E cyan); tap one to open its text, tap to page through it. With a D message or Navtex's `ALR` alarm: red strip, audible alarm (AMOLED 2.06) and **OK > Acknowledge SAR alarm** (sends `ACK,003` to Navtex's TCP server). Messages cannot be deleted by hand (IMO MSC.508(105)).
+
 **AMOLED 2.06 (watch style)**: plays alerts with **the tracker's tones** on its speaker (new message, emergency, SOS countdown, group in / out of range, collision risk, low battery) and vibrates for the important ones; OK > *Display sound* picks tracker tones, APRS bells or none, and the volume. Buttons: **BOOT** short = next page, long = OK; **PWR** short = silences an emergency alarm or turns the screen off / on (holding it 6 s powers the board off). A tap or an alert turns the screen on.
 
 **Emergencies**: a window over any screen, also with the tabs and on the 7B / LCD-7, like the plotter's and the app's: APRS emergency beacon or message, man overboard, AIS distress and collision risk (with distance, bearing, position and text; SILENCE silences the tracker's alarm, STATION opens the station, CLOSE closes it and that station does not reopen it for 10 min) and the own emergency (SOS, EAI, man down: I'M OK and STOP).
 
 **Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 
-Pages drawn here: GM (GROUP), ROTOR, WIND, APRS RADAR, AIS RADAR (also the AIS page of the AIS mode), MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, FM...) show for now as the text of the tracker screen.
+Pages drawn here: GM (GROUP), SATELLITE, DAPNET, MORSE, FM, BROADCAST, SSDV, NAVTEX, ROTOR, WIND, APRS RADAR, AIS RADAR (also the AIS page of the AIS mode), MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (CW BEACON, WSPR, LR-FHSS, RTTY...) show for now as the text of the tracker screen.
 
 ## 5. Radio-style interface (7B v2 and LCD-7 v2)
 

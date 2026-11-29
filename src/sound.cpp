@@ -150,7 +150,7 @@ void setMode(int m) {
 int volume() { return sVol; }
 uint32_t lastAlertMs() { return alertMs; }
 
-static void alert(tones::Id id) { alertMs = millis() ? millis() : 1; play(id); }
+void alert(tones::Id id) { alertMs = millis() ? millis() : 1; play(id); }
 
 void loop(const proto::Model& m, int batteryPct, bool charging) {
     static bool started = false;

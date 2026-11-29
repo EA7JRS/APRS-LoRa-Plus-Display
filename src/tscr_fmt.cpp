@@ -17,6 +17,7 @@ const char* pageTitle(int p) {
     if (p == P_WIND) return "WIND";
     if (p == P_RADAR) return "AIS RADAR";
     if (p == P_APRSRADAR) return "APRS RADAR";
+    if (p == P_NAVTEX) return "NAVTEX";
     return p >= 0 && p < P_COUNT ? T[p] : "";
 }
 

@@ -16,6 +16,7 @@ namespace snd {
 bool available();                   // la placa tiene altavoz
 void begin();                       // codec, I2S y tarea; toca el tono de arranque
 void play(tones::Id id);            // a la cola (no bloquea)
+void alert(tones::Id id);           // como play, y ademas enciende la pantalla (aviso importante)
 // 0 apagado, 1 tonos del tracker, 2 campanas APRS; volumen 0..100. Se guardan en Preferences (display/snd, display/vol)
 int mode();
 void setMode(int m);

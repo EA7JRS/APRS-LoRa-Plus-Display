@@ -18,6 +18,7 @@ enum Page : int {
     P_WIND = 30,          // propia de la pantalla: rosa de viento (como el instrumento de viento del plotter), tras TELEMETRY
     P_RADAR = 31,         // propia de la pantalla: radar AIS (como el del plotter), tras STATIONS, si hay blancos
     P_APRSRADAR = 32,     // propia de la pantalla: radar APRS (estaciones oidas con posicion), tras STATIONS
+    P_NAVTEX = 33,        // propia de la pantalla: mensajes NAVTEX por la red (NRX de Navtex, el plotter o la app), tras TELEMETRY / WIND
 };
 const char* pageTitle(int p);                 // "MAIN", "MESSAGES"... como en el tracker
 // Alcance del radar AIS (millas): el menor de 0,75 / 1,5 / 3 / 6 / 12 / 24 / 48 que abarca la distancia (con un 10 % de margen)

@@ -322,6 +322,24 @@ void loop() {
         static bool chg = false;
         if (!tb || millis() - tb > 30000) { tb = millis(); bat = board::batteryPct(); chg = board::charging(); }
         if (millis() - ts > 200) { ts = millis(); snd::loop(model, bat, chg); }
+#ifndef UI_RADIO
+        // NAVTEX de la red: mensaje D (busqueda y salvamento) = alarma, repetida cada 2,5 s mientras no se reconozca (como
+        // mucho 2 min); avisos a la navegacion y meteorologicos (A, B, L) = tono de mensaje
+        static uint32_t nvSeq = 0, sarFrom = 0, sarBeep = 0;
+        const plotter::NavtexLog& nv = boat::navtex();
+        if (nv.seq() != nvSeq) {
+            nvSeq = nv.seq();
+            if (!nv.items().empty()) {
+                const char b2 = nv.items().front().subject;
+                if (b2 == 'D') sarFrom = millis();
+                else if (b2 == 'A' || b2 == 'B' || b2 == 'L') snd::play(tones::BULLETIN);
+            }
+        }
+        if (boat::navtexAlarm()) {
+            if (!sarFrom) sarFrom = millis();
+            if (millis() - sarFrom < 120000 && millis() - sarBeep >= 2500) { sarBeep = millis(); snd::alert(tones::ALARM); }
+        } else sarFrom = 0;
+#endif
     }
     watch::loop();
     tscr::tick();

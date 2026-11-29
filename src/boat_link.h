@@ -14,6 +14,7 @@
 #include "net.h"
 #include "alerts_net.h"
 #include "store.h"
+#include "navtex.h"
 
 namespace boat {
 
@@ -46,4 +47,9 @@ const Stats& stats();
 const char* sourceName(plotter::Source s);   // etiqueta corta: "LAN" (red), "TRK" (tracker), "WEB" (internet)...
 const char* kindName(int tcpKind);           // "Off", "NMEA 0183", "gpsd", "Signal K"
 int defaultPort(int tcpKind);                // 10110, 2947, 8375
+// NAVTEX por la red (sentencias NRX del receptor Navtex de EA7JRS, del plotter o de la app APRS LoRa+): los ultimos mensajes
+// y la alarma de busqueda y salvamento (ALR 003 de Navtex, o un mensaje D nuevo). ackSar() manda ACK,003 por el TCP.
+const plotter::NavtexLog& navtex();
+bool navtexAlarm();
+void ackSar();
 }

@@ -1286,6 +1286,7 @@ void begin(proto::Model* model, int theme, void (*onThemeChange)(int)) {
     tscr::setNetAlerts(&netAlerts, &netSpace);
     tscr::setLocal(&boat::store(), boat::sourceName);
     tscr::setLanAis(&boat::targets());
+    tscr::setNavtex(&boat::navtex(), boat::navtexAlarm, boat::ackSar);
     tscr::setClockSource([]() -> const char* {
         const tsync::Status st = tsync::status();
         return st.source == plotter::TimeSource::None ? (tsync::now() ? "SYS" : "") : plotter::timeSourceName(st.source);

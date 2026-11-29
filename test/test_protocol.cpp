@@ -182,6 +182,17 @@ int main() {
         CHECK(gm.view.gm[1].addr() == "EA7BBB-7" && gm.view.gm[1].age == -1 && !gm.view.gm[1].hasPos);
         CHECK(proto::applyEvent(gm, R"({"e":"view","cur":0})") && !gm.view.group && gm.view.gm.empty());
     }
+    {   // SSDV: estado e imagen por trozos en base64
+        proto::Model sm;
+        CHECK(proto::applyEvent(sm, R"({"e":"ssdv","on":true,"busy":false,"tot":40,"sent":12,"rxi":2,"rxp":77,"up":false,"st":"RX"})"));
+        CHECK(sm.ssdv.ok && sm.ssdv.on && sm.ssdv.sent == 12 && sm.ssdv.rxi == 2 && sm.ssdv.st == "RX");
+        CHECK(proto::applyEvent(sm, R"({"e":"ssdvrx","have":true,"len":5})") && sm.ssdvImg.have && sm.ssdvImg.len == 5);
+        CHECK(proto::applyEvent(sm, R"({"e":"ssdvrx","off":0,"d":"/9g=","last":false})") && sm.ssdvImg.data.size() == 2 && sm.ssdvImg.data[0] == 0xFF && sm.ssdvImg.data[1] == 0xD8);
+        CHECK(proto::applyEvent(sm, R"({"e":"ssdvrx","off":9,"d":"AAAA","last":false})") && sm.ssdvImg.data.size() == 2);   // fuera de orden: se ignora
+        CHECK(proto::applyEvent(sm, R"({"e":"ssdvrx","off":2,"d":"AAEC","last":true})") && sm.ssdvImg.done && sm.ssdvImg.rev == 1 && sm.ssdvImg.data.size() == 5);
+        CHECK(proto::cmdSsdvRx(false, 270) == "{\"c\":\"ssdvrx\",\"s\":\"get\",\"off\":270}\n");
+        std::vector<uint8_t> b; CHECK(proto::base64Decode("TWFu", b) && b.size() == 3 && b[0] == 'M' && b[2] == 'n'); CHECK(!proto::base64Decode("T*", b));
+    }
     CHECK(proto::cmdAisList(0, 15) == "{\"c\":\"aislist\",\"from\":0,\"cnt\":15}\n");
 
     // tiempo espacial con lo de la vista HF

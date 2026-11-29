@@ -9,6 +9,8 @@
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tides.h"
+#include "jpeg565.h"
+#include <src/lvgl_private.h>
 #include "motion.h"
 #include "wind.h"
 #include <cmath>
@@ -882,6 +884,360 @@ static void pGm(const D& d, const Ctx& c, std::string& title, std::string& right
     if (!me) d.text(d.w / 2, d.h - lineH(F.lab), "No own position (tracker GNSS)", F.lab, col::MUTED, CENTER);
 }
 
+// ================================================================ texto partido en lineas
+static std::vector<std::string> wrapLines(const std::string& text, const lv_font_t* f, int w) {
+    std::vector<std::string> out;
+    std::string line, word;
+    auto flushWord = [&]() {
+        if (word.empty()) return;
+        std::string t = line.empty() ? word : line + " " + word;
+        if (textW(t.c_str(), f) <= w) line = t;
+        else {
+            if (!line.empty()) out.push_back(line);
+            while (textW(word.c_str(), f) > w && word.size() > 1) {   // palabra mas larga que la linea: se corta
+                size_t k = word.size() - 1;
+                while (k > 1 && textW(word.substr(0, k).c_str(), f) > w) k--;
+                out.push_back(word.substr(0, k));
+                word = word.substr(k);
+            }
+            line = word;
+        }
+        word.clear();
+    };
+    for (char ch : text) {
+        if (ch == '\n') { flushWord(); out.push_back(line); line.clear(); }
+        else if (ch == ' ') flushWord();
+        else word += ch;
+    }
+    flushWord();
+    if (!line.empty()) out.push_back(line);
+    return out;
+}
+
+// ================================================================ SATELLITE
+// Vista 0: cielo con el satelite (corona con los grados, anillos de 30 y 60 grados) y en las esquinas elevacion, acimut,
+// distancia y la cuenta hasta AOS / LOS. Vista 1: lo recibido del satelite (telemetria y paquetes del receptor satrx)
+static void pSat(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Sat& s = c.m->sat;
+    const proto::SatRx& r = c.m->satRx;
+    title = s.ok && !s.name.empty() ? s.name : "SATELLITE";
+    const int64_t now = c.ut;
+    const bool up = s.ok && s.el > 0;
+    right = !s.ok ? "" : up ? "IN VIEW" : s.aos && now && (int64_t)s.aos > now ? "AOS " + duration((int)(s.aos - now)) : "";
+    if (c.sub == 1) {                                               // recibido
+        const lv_font_t* f = SZ == Size::S ? F.lab : F.mono;
+        std::string head = r.on ? fmt("RX %s %.4f MHz  %+d Hz", r.k.c_str(), r.f / 1e6, r.dop) : std::string("Receiver off (OK: tracker menu)");
+        d.text(0, 0, head, F.lab, r.on ? col::GREEN : col::MUTED, LEFT, d.w);
+        int y = lineH(F.lab) + 2;
+        if (r.on) { d.text(0, y, fmt("%d packets  %d dBm  %s", r.n, r.rssi, sMeter(r.rssi).c_str()), F.lab, col::MUTED); y += lineH(F.lab) + 4; }
+        if (r.lines.empty()) { d.text(d.w / 2, y + 10, "Nothing received yet", F.txt, col::MUTED, CENTER); return; }
+        for (int i = (int)r.lines.size() - 1; i >= 0 && y < d.h; i--) {     // lo mas nuevo arriba
+            for (const std::string& ln : wrapLines(r.lines[i], f, d.w - 8)) {
+                if (y + lineH(f) > d.h) break;
+                d.text(6, y, ln, f, i == (int)r.lines.size() - 1 ? col::TEXT : col::MUTED);
+                y += lineH(f);
+            }
+            d.fill(0, y + 1, d.w, 1, col::LINE);
+            y += 4;
+        }
+        return;
+    }
+    if (!s.ok) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "Waiting for the tracker (SAT mode)", F.txt, col::MUTED, CENTER); return; }
+    const int R0 = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    const int cx = d.w / 2, cy = d.h / 2;
+    const float sc = R0 / 106.0f, rr = 86 * sc;
+    radarBezel(d, cx, cy, R0);
+    for (int e = 30; e <= 60; e += 30) d.arc(cx, cy, (int)(rr * (90 - e) / 90), 1, 0x1e3a52);
+    if (SZ != Size::S) { d.text(cx + 3, cy - (int)(rr * 2 / 3) - lineH(F.lab), "30", F.lab, 0x64748B); d.text(cx + 3, cy - (int)(rr / 3) - lineH(F.lab), "60", F.lab, 0x64748B); }
+    const float el = s.el < 0 ? 0 : s.el, rad = rr * (90 - el) / 90, a = s.az * (float)M_PI / 180;
+    const float x = cx + sinf(a) * rad, y = cy - cosf(a) * rad;
+    const int ts = SZ == Size::S ? 6 : SZ == Size::P ? 11 : 9;
+    if (up) d.disc((int)x, (int)y, ts + 5, 0x14532D);
+    d.disc((int)x, (int)y, ts, up ? col::GREEN : 0x64748B);
+    d.line(x - ts - 4, y, x + ts + 4, y, 2, up ? col::GREEN : 0x64748B);   // paneles solares
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    corner(d, false, false, "EL", fmt("%.0f\xC2\xB0", s.el), f, up ? col::GREEN : col::MUTED, s.maxEl > 0 ? fmt("max %d\xC2\xB0", s.maxEl) : std::string(""));
+    corner(d, true, false, "AZ", fmt("%03.0f\xC2\xB0", s.az), f, col::TEXT, cardinal16(s.az));
+    corner(d, false, true, "RANGE", fmt("%.0f km", s.rng), f, col::TEXT, fmt("%+.2f km/s", s.rr));
+    std::string cnt = "--", lab = "AOS";
+    if (now && s.los && up && (int64_t)s.los > now) { lab = "LOS"; cnt = duration((int)(s.los - now)); }
+    else if (now && s.aos && (int64_t)s.aos > now) cnt = duration((int)(s.aos - now));
+    corner(d, true, true, lab.c_str(), cnt, f, lab == "LOS" ? col::AMBER : col::CYAN, r.on ? fmt("RX %d pk", r.n) : std::string(""));
+}
+
+// ================================================================ DAPNET
+static void pDap(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const std::vector<proto::Page>& v = c.m->pages;
+    title = "DAPNET";
+    right = std::to_string((int)v.size());
+    if (v.empty()) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "No pages received", F.txt, col::MUTED, CENTER); return; }
+    int y = 0;
+    for (const proto::Page& p : v) {
+        if (y + lineH(F.lab) + lineH(F.txt) > d.h) break;
+        const uint32_t cc = p.bad ? col::RED : p.own ? col::AMBER : col::CYAN;
+        d.fill(0, y, 4, lineH(F.lab) + lineH(F.txt), cc, 2);
+        d.text(10, y, fmt("RIC %u%s", (unsigned)p.ric, p.own ? "  (mine)" : ""), F.lab, cc);
+        d.text(d.w, y, age((int)p.age) + (p.rssi ? fmt("  %d dBm", p.rssi) : std::string("")), F.lab, col::MUTED, RIGHT);
+        y += lineH(F.lab);
+        for (const std::string& ln : wrapLines(p.text, F.txt, d.w - 10)) {
+            if (y + lineH(F.txt) > d.h) break;
+            d.text(10, y, ln, F.txt, p.bad ? col::MUTED : col::TEXT);
+            y += lineH(F.txt);
+        }
+        y += 6;
+    }
+}
+
+// ================================================================ MORSE (escucha CW por RF: decodificador del tracker)
+static void pCw(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::CwRx& w = c.m->cwrx;
+    title = "MORSE";
+    right = w.on ? (w.wpm ? fmt("%d WPM", w.wpm) : std::string("RX")) : "";
+    // abajo: nivel, SNR, velocidad y frecuencia
+    const int bh = SZ == Size::S ? 14 : 20, by = d.h - bh - lineH(F.lab) - 2;
+    const float lvl = w.dbm == proto::NA ? 0 : std::max(0.0f, std::min(1.0f, (w.dbm + 130) / 60.0f));
+    d.fill(0, by, d.w, bh, col::CARD, 4);
+    if (w.on) d.fill(0, by, (int)(d.w * lvl), bh, w.snr >= 10 ? col::GREEN : w.snr >= 4 ? col::AMBER : col::RED, 4);
+    d.text(0, by + bh + 2, w.dbm == proto::NA ? std::string("--") : fmt("%.0f dBm  SNR %d dB", w.dbm, w.snr), F.lab, col::MUTED);
+    if (w.f) d.text(d.w, by + bh + 2, fmt("%.4f MHz", w.f / 1e6), F.lab, col::CYAN, RIGHT);
+    // arriba: el texto decodificado, lo ultimo abajo
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    if (w.text.empty()) {
+        d.text(d.w / 2, by / 2 - lineH(F.txt), w.on ? "Listening..." : "CW listen off", F.txt, w.on ? col::GREEN : col::MUTED, CENTER);
+        if (!w.on) d.text(d.w / 2, by / 2 + 4, "OK > Listen CW: start", F.lab, col::MUTED, CENTER);
+        return;
+    }
+    std::vector<std::string> ls = wrapLines(w.text, f, d.w - 4);
+    const int n = std::max(1, (by - 6) / lineH(f));
+    const int from = (int)ls.size() > n ? (int)ls.size() - n : 0;
+    for (int i = from, y = 0; i < (int)ls.size(); i++, y += lineH(f)) d.text(2, y, ls[i], f, i == (int)ls.size() - 1 ? col::TEXT : col::MUTED);
+}
+
+// ================================================================ FM (T-TWR)
+static void pFm(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Fm& f = c.m->fm;
+    title = "FM";
+    right = f.ptt ? "TX" : f.busy ? "BUSY" : f.scan == 1 ? "SCAN" : "";
+    if (!f.ok) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "Waiting for the tracker (FM mode)", F.txt, col::MUTED, CENTER); return; }
+    const uint32_t fq = f.ptt && f.tx ? f.tx : f.f;
+    int y = 0;
+    if (f.m && f.n >= 0) { d.text(0, y, fmt("MEM %02d", f.n) + (f.note.empty() ? "" : "  " + f.note), F.lab, col::CYAN, LEFT, d.w); y += lineH(F.lab); }
+    d.text(d.w / 2, y, fmt("%.4f", fq / 1e6), F.huge, f.ptt ? col::RED : col::TEXT, CENTER);
+    y += lineH(F.huge);
+    std::string extra = f.sh ? fmt("%c%.1f MHz", f.sh > 0 ? '+' : '-', f.ofs / 1e6) : std::string("SIMPLEX");
+    static const char* const TM[] = {"", "TONE", "TSQL", "DCS", "1750"};
+    if (f.tm >= 1 && f.tm <= 2) extra += fmt("  %s %.1f", TM[f.tm], f.t / 10.0);
+    else if (f.tm == 3) extra += fmt("  DCS %03d", f.d);
+    else if (f.tm == 4) extra += "  1750 Hz";
+    extra += f.hp ? "  HIGH" : "  LOW";
+    d.text(d.w / 2, y, extra, F.txt, col::MUTED, CENTER, d.w);
+    y += lineH(F.txt) + 8;
+    // S-metro
+    const int sw = d.w * 2 / 3, sh = SZ == Size::S ? 16 : 24;
+    sBars(d, (d.w - sw) / 2, y, sw, sh, f.busy ? sUnits(f.rssi) : 0);
+    y += sh + 4;
+    d.text(d.w / 2, y, f.busy ? sMeter(f.rssi) + fmt("  %d dBm", f.rssi) : fmt("SQL %d", f.sq), F.lab, f.busy ? col::GREEN : col::MUTED, CENTER);
+    y += lineH(F.lab) + 6;
+    if (f.sat.ok && y + lineH(F.lab) * 2 < d.h) {
+        d.text(0, y, fmt("SAT %s  EL %.0f\xC2\xB0  AZ %.0f\xC2\xB0", f.sat.n.c_str(), f.sat.el, f.sat.az), F.lab, f.sat.el > 0 ? col::GREEN : col::MUTED, LEFT, d.w);
+        y += lineH(F.lab);
+        d.text(0, y, fmt("RX %.4f  dop %+d Hz", f.sat.f / 1e6, f.sat.dop) + (f.sat.up ? fmt("  TX %.4f", f.sat.up / 1e6) : std::string("")), F.lab, col::MUTED, LEFT, d.w);
+        y += lineH(F.lab);
+    }
+    if (f.arts && y + lineH(F.lab) < d.h) d.text(0, y, f.arts == 2 ? "ARTS: in range" : f.arts == 3 ? "ARTS: out of range" : "ARTS: searching", F.lab, f.arts == 2 ? col::GREEN : f.arts == 3 ? col::RED : col::AMBER);
+}
+
+// ================================================================ BCAST (radio comercial por I2C)
+static void pBcast(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Bcast& b = c.m->bcast;
+    title = "BROADCAST";
+    right = !b.ok ? "" : !b.on ? "OFF" : b.mute ? "MUTE" : b.st ? "STEREO" : "MONO";
+    if (!b.ok) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "No broadcast receiver", F.txt, col::MUTED, CENTER); return; }
+    static const char* const BAND[] = {"FM", "MW", "SW", "LW"};
+    int y = 0;
+    d.text(0, y, (b.band >= 0 && b.band <= 3 ? BAND[b.band] : "") + std::string("  ") + b.chip, F.lab, col::CYAN);
+    d.text(d.w, y, fmt("VOL %d", b.vol), F.lab, col::MUTED, RIGHT);
+    y += lineH(F.lab);
+    const std::string fq = b.band == 0 ? fmt("%.1f", b.f / 1000.0) : fmt("%u", (unsigned)b.f);
+    d.text(d.w / 2, y, fq, F.huge, b.on ? col::TEXT : col::MUTED, CENTER);
+    d.text(d.w / 2 + textW(fq.c_str(), F.huge) / 2 + 4, y + lineH(F.huge) - lineH(F.lab) - 4, b.band == 0 ? "MHz" : "kHz", F.lab, col::MUTED);
+    y += lineH(F.huge);
+    if (!b.ps.empty()) { d.text(d.w / 2, y, b.ps, F.boldL, col::AMBER, CENTER, d.w); y += lineH(F.boldL); }
+    const int sw = d.w * 2 / 3, sh = SZ == Size::S ? 14 : 20;
+    sBars(d, (d.w - sw) / 2, y + 4, sw, sh, b.rssi >= 50 ? 9 : b.rssi / 6);
+    y += sh + 8;
+    d.text(d.w / 2, y, fmt("%d dBuV  SNR %d", b.rssi, b.snr) + (b.seek ? "  SEEK" : ""), F.lab, col::MUTED, CENTER);
+    y += lineH(F.lab) + 6;
+    for (const std::string& ln : wrapLines(b.rt, F.txt, d.w)) { if (y + lineH(F.txt) > d.h) break; d.text(d.w / 2, y, ln, F.txt, col::TEXT, CENTER); y += lineH(F.txt); }
+}
+
+// ================================================================ SSDV
+// Vista 0: la ultima imagen recibida completa (se baja del tracker con ssdvrx y se decodifica aqui). Vista 1: estado
+static std::vector<uint16_t> ssdvPx;
+static lv_image_dsc_t ssdvDsc;
+static int ssdvRev = -1, ssdvFullW = 0, ssdvFullH = 0;
+static bool ssdvBad = false;
+static void pSsdv(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Ssdv& v = c.m->ssdv;
+    const proto::SsdvImg& g = c.m->ssdvImg;
+    title = "SSDV";
+    right = v.busy ? fmt("TX %d/%d", v.sent, v.tot) : v.ok ? fmt("RX %d", v.rxi) : "";
+    if (c.sub == 1) {
+        Rows r(d, 0, 0, d.w, labelW());
+        r.row("MODE", v.on ? "SSDV" : "off", v.on ? col::GREEN : col::MUTED);
+        r.row("TX", v.busy ? fmt("sending %d / %d", v.sent, v.tot) : v.tot ? fmt("ready, %d packets", v.tot) : std::string("no image"), v.busy ? col::AMBER : col::TEXT);
+        if (v.tot) {
+            d.fill(0, r.y, d.w, 8, col::CARD, 4);
+            d.fill(0, r.y, d.w * v.sent / std::max(1, v.tot), 8, col::AMBER, 4);
+            r.y += 14;
+        }
+        r.row("RX", fmt("%d images, %d packets", v.rxi, v.rxp));
+        if (v.up) r.row("UP", "image upload in progress", col::CYAN);
+        if (!v.st.empty()) r.row("", v.st, col::MUTED);
+        if (g.have) r.row("LAST", g.done ? fmt("%u bytes, %dx%d", (unsigned)g.len, ssdvFullW, ssdvFullH) : fmt("downloading %u / %u", (unsigned)g.data.size(), (unsigned)g.len),
+                          g.done ? col::TEXT : col::CYAN);
+        return;
+    }
+    if (!g.have) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, v.ok && v.rxi == 0 ? "No image received yet" : "Asking the tracker...", F.txt, col::MUTED, CENTER); return; }
+    if (!g.done) {
+        const int pw = d.w * 2 / 3, py = d.h / 2;
+        d.text(d.w / 2, py - lineH(F.txt) - 6, "Downloading the last image", F.txt, col::MUTED, CENTER);
+        d.fill((d.w - pw) / 2, py, pw, 10, col::CARD, 5);
+        if (g.len) d.fill((d.w - pw) / 2, py, (int)((uint64_t)pw * g.data.size() / g.len), 10, col::CYAN, 5);
+        d.text(d.w / 2, py + 16, fmt("%u / %u bytes", (unsigned)g.data.size(), (unsigned)g.len), F.lab, col::MUTED, CENTER);
+        return;
+    }
+    if (g.rev != ssdvRev) {                                        // imagen nueva: decodificar una vez, ajustada a la pagina
+        ssdvRev = g.rev;
+        int w = 0, h = 0;
+        ssdvBad = !jpeg565::decodeFit(g.data.data(), g.data.size(), d.w, d.h - lineH(F.lab) - 2, ssdvPx, w, h, ssdvFullW, ssdvFullH);
+        if (!ssdvBad) {
+            lv_image_cache_drop(&ssdvDsc);
+            memset(&ssdvDsc, 0, sizeof ssdvDsc);
+            ssdvDsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+            ssdvDsc.header.cf = LV_COLOR_FORMAT_RGB565;
+            ssdvDsc.header.w = w; ssdvDsc.header.h = h;
+            ssdvDsc.header.stride = w * 2;
+            ssdvDsc.data_size = (uint32_t)w * h * 2;
+            ssdvDsc.data = (const uint8_t*)ssdvPx.data();
+        }
+    }
+    if (ssdvBad) { d.text(d.w / 2, d.h / 2 - lineH(F.txt) / 2, "The image could not be decoded", F.txt, col::RED, CENTER); return; }
+    const int iw = (int)ssdvDsc.header.w, ih = (int)ssdvDsc.header.h;
+    d.image((d.w - iw) / 2, (d.h - lineH(F.lab) - 2 - ih) / 2, &ssdvDsc);
+    d.text(d.w / 2, d.h - lineH(F.lab), fmt("%dx%d  %u bytes  %d received", ssdvFullW, ssdvFullH, (unsigned)g.len, v.rxi), F.lab, col::MUTED, CENTER);
+}
+
+// ================================================================ NAVTEX
+// Mensajes NAVTEX que llegan por la red propia en sentencias NRX (el receptor Navtex de EA7JRS, el plotter o la app
+// APRS LoRa+). Vista 0: lista, lo mas nuevo arriba, con la franja del color del asunto (D rojo: busqueda y salvamento);
+// tocar uno abre su texto (vista 1), que se pasa tocando y vuelve a la lista al acabar. Los mensajes no se borran a mano
+// (OMI MSC.508(105) 6.1.1). La alarma de busqueda y salvamento se reconoce con OK (ACK,003 al servidor TCP de Navtex).
+static int nvIndex = 0, nvScrollLine = 0, nvPerPage = 1, nvTotal = 0;   // los dos ultimos, del ultimo dibujo
+void navtexOpen(int index) { nvIndex = index; nvScrollLine = 0; }
+static uint32_t nvColor(char b2) {
+    switch (b2) {
+        case 'D': return col::RED;                                  // busqueda y salvamento, socorro, pirateria
+        case 'A': case 'B': case 'L': return col::AMBER;            // avisos a la navegacion y meteorologicos
+        case 'E': return col::CYAN;                                 // prediccion meteorologica
+        case 'C': case 'K': return 0x9DB4C8;                        // hielo, otros sistemas de navegacion
+        default: return col::MUTED;
+    }
+}
+static std::string nvWhen(const plotter::NavtexMessage& m) {
+    if (!m.utc) return "";
+    const int64_t t = m.utc;
+    return fmt("%02d:%02dZ", (int)(t / 3600 % 24), (int)(t / 60 % 60));
+}
+static int nvBanner(const Ctx& c) { return c.navtexAlarm ? lineH(F.bold) + 8 : 0; }
+static int nvRowH() { return lineH(F.mono) + lineH(F.txt) + 6; }
+int navtexRowAt(const Ctx& c, int y) {
+    if (!c.navtex) return -1;
+    y -= nvBanner(c);
+    if (y < 0) return -1;
+    const int r = y / nvRowH();
+    return r < (int)c.navtex->items().size() ? r : -1;
+}
+static std::vector<std::string> nvBody(const plotter::NavtexMessage& m, int w) {
+    std::vector<std::string> out;
+    std::string t = m.text;
+    for (const std::string& raw : wrapLines(t, F.txt, w)) out.push_back(raw);
+    return out;
+}
+static std::string nvFirstLine(const plotter::NavtexMessage& m) {      // la primera linea con texto, sin ZCZC
+    size_t p = 0;
+    while (p < m.text.size()) {
+        size_t e = m.text.find('\n', p);
+        std::string l = m.text.substr(p, e == std::string::npos ? std::string::npos : e - p);
+        if (!l.empty() && l.rfind("ZCZC", 0) != 0) return l;
+        if (e == std::string::npos) break;
+        p = e + 1;
+    }
+    return "";
+}
+static void pNavtex(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    title = "NAVTEX";
+    const std::vector<plotter::NavtexMessage> none;
+    const std::vector<plotter::NavtexMessage>& v = c.navtex ? c.navtex->items() : none;
+    right = c.navtexAlarm ? "SAR" : std::to_string((int)v.size());
+    int y = 0;
+    if (c.navtexAlarm) {                                            // alarma sin reconocer: franja roja arriba
+        d.fill(0, 0, d.w, lineH(F.bold) + 4, col::RED, 6);
+        d.text(d.w / 2, 2, SZ == Size::S ? "SAR ALARM  OK: ack" : "SEARCH AND RESCUE  -  OK: acknowledge", F.bold, 0xFFFFFF, CENTER, d.w - 8);
+        y = nvBanner(c);
+    }
+    if (v.empty()) {
+        d.text(d.w / 2, d.h / 2 - lineH(F.txt), "No NAVTEX messages", F.txt, col::MUTED, CENTER);
+        d.text(d.w / 2, d.h / 2 + 4, "NRX over the network (Network tab: TCP / UDP)", F.lab, col::MUTED, CENTER, d.w);
+        return;
+    }
+    if (c.sub == 1) {                                               // texto del mensaje elegido
+        if (nvIndex >= (int)v.size()) nvIndex = 0;
+        const plotter::NavtexMessage& m = v[nvIndex];
+        const uint32_t cc = nvColor(m.subject);
+        d.fill(0, y, 5, lineH(F.mono) + lineH(F.lab), cc, 2);
+        d.text(10, y, m.id(), F.mono, cc);
+        d.text(18 + textW(m.id().c_str(), F.mono), y + (lineH(F.mono) - lineH(F.lab)) / 2, plotter::navtexSubjectEn(m.subject), F.lab, col::TEXT, LEFT, d.w / 2);
+        d.text(d.w, y, nvWhen(m), F.mono, col::MUTED, RIGHT);
+        y += lineH(F.mono);
+        std::string info = m.khz > 0 ? fmt("%g kHz", m.khz) : std::string("");
+        if (m.errorPct >= 0) info += fmt("%s%.1f %% errors", info.empty() ? "" : "  ", m.errorPct);
+        if (!m.complete) info += "  incomplete";
+        double la, lo;
+        if (!m.positions.empty() && ownPos(*c.m, la, lo)) {
+            const double km = proto::distanceKm(la, lo, m.positions[0].lat, m.positions[0].lon);
+            info += fmt("  pos %s %03.0f\xC2\xB0", dist(km, c.m->view.u).c_str(), proto::bearingDeg(la, lo, m.positions[0].lat, m.positions[0].lon));
+        }
+        d.text(10, y, info, F.lab, col::MUTED, LEFT, d.w - 10);
+        y += lineH(F.lab) + 4;
+        const std::vector<std::string> ls = nvBody(m, d.w - 4);
+        const int n = std::max(1, (d.h - y - lineH(F.lab)) / lineH(F.txt));
+        if (nvScrollLine >= (int)ls.size()) nvScrollLine = 0;
+        nvPerPage = n; nvTotal = (int)ls.size();
+        for (int i = nvScrollLine; i < (int)ls.size() && i < nvScrollLine + n; i++, y += lineH(F.txt)) d.text(2, y, ls[i], F.txt, col::TEXT);
+        const int pages = ((int)ls.size() + n - 1) / n, pg = nvScrollLine / n + 1;
+        d.text(d.w / 2, d.h - lineH(F.lab), pages > 1 ? fmt("%d / %d  -  tap: more", pg, pages) : std::string("tap: back to the list"), F.lab, col::MUTED, CENTER);
+        return;
+    }
+    const int rh = nvRowH();
+    for (size_t i = 0; i < v.size() && y + rh <= d.h; i++, y += rh) {
+        const plotter::NavtexMessage& m = v[i];
+        const uint32_t cc = nvColor(m.subject);
+        d.fill(0, y, 5, rh - 5, cc, 2);
+        d.text(10, y, m.id(), F.mono, cc);
+        const int iw = textW(m.id().c_str(), F.mono) + 8;
+        const std::string when = nvWhen(m);
+        d.text(d.w, y + (lineH(F.mono) - lineH(F.lab)) / 2, when + (m.khz > 0 && SZ != Size::S ? fmt("  %g", m.khz) : std::string("")), F.lab, col::MUTED, RIGHT);
+        d.text(10 + iw, y + (lineH(F.mono) - lineH(F.lab)) / 2, plotter::navtexSubjectEn(m.subject), F.lab, col::TEXT, LEFT, d.w - 10 - iw - textW((when + "  0000").c_str(), F.lab));
+        d.text(10, y + lineH(F.mono), nvFirstLine(m), F.txt, m.complete ? col::MUTED : 0x64748B, LEFT, d.w - 10);
+    }
+}
+int navtexScroll(const Ctx&, int) {
+    if (nvScrollLine + nvPerPage < nvTotal) { nvScrollLine += nvPerPage; return 1; }
+    nvScrollLine = 0;
+    return -1;
+}
+
 // ================================================================ ROTOR
 // El rotor que mueve el tracker: esfera centrada con el objetivo (ambar) y la aguja del rotor (azul), datos en las esquinas.
 // Tocar la pagina abre el control (fuente, objetivo fijo, a mano y PARK: tscr.cpp)
@@ -1337,12 +1693,14 @@ int subViews(int page, const Ctx& c) {
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return wxViewCount(c);
         case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
+        case P_SAT: case P_SSDV: return 2;                          // cielo / imagen y lo recibido / estado
+        case P_NAVTEX: return 2;                                    // lista y texto (se cambia tocando un mensaje)
         default: return 1;
     }
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR || p == P_TEAM;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR || p == P_TEAM || p == P_SAT || p == P_DAP || p == P_CW || p == P_FM || p == P_BCAST || p == P_SSDV || p == P_NAVTEX;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -1361,6 +1719,13 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_RADAR: case P_AIS: pRadar(d, c, title, right); break;
         case P_APRSRADAR: pAprsRadar(d, c, title, right); break;
         case P_TEAM: pGm(d, c, title, right); break;
+        case P_SAT: pSat(d, c, title, right); break;
+        case P_DAP: pDap(d, c, title, right); break;
+        case P_CW: pCw(d, c, title, right); break;
+        case P_FM: pFm(d, c, title, right); break;
+        case P_BCAST: pBcast(d, c, title, right); break;
+        case P_SSDV: pSsdv(d, c, title, right); break;
+        case P_NAVTEX: pNavtex(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

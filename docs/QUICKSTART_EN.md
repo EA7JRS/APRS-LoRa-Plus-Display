@@ -44,6 +44,8 @@ The 7 and the 7B do not mix: with the other one's firmware, black screen.
 | AIS radar | — | AIS RADAR (with AIS targets; tap = list) |
 | APRS radar | — | APRS RADAR (stations with position; tap = list) |
 | Group monitor | — | GM (tracker group watch; OK = GO TO, ping, messages) |
+| SSDV image, satellite, CW, DAPNET | — | SSDV, SATELLITE (tap = received), MORSE, DAPNET |
+| NAVTEX | — | NAVTEX (Navtex NRX over the network; OK = acknowledge SAR) |
 | Sound and buttons (AMOLED 2.06) | — | OK > Display sound; BOOT = next / OK, PWR = silence / screen |
 | Official alerts | Sensors | [F] > WARNINGS |
 | Map | — | MAP |

@@ -290,6 +290,24 @@ bool applyEvent(Model& m, const char* text) {
         Eai& a = m.eai;
         a.ok = true; a.sos = d["sos"] | 0; a.sent = d["sent"] | 0; a.left = d["left"] | 0; a.by = S(d["by"]); a.fm = d["fm"] | false;
         a.fmLeft = d["fmLeft"] | 0; a.fmBy = S(d["fmBy"]); a.fmMode = d["fmMode"] | 0; a.md = d["md"] | false; a.mdLeft = d["mdLeft"] | 0; a.mdMin = d["mdMin"] | 0;
+    } else if (!strcmp(e, "ssdv")) {
+        Ssdv& v = m.ssdv;
+        v.ok = true; v.on = d["on"] | false; v.busy = d["busy"] | false; v.up = d["up"] | false;
+        v.tot = d["tot"] | 0; v.sent = d["sent"] | 0; v.rxi = d["rxi"] | 0; v.rxp = d["rxp"] | 0; v.st = S(d["st"]);
+    } else if (!strcmp(e, "ssdvrx")) {
+        SsdvImg& g = m.ssdvImg;
+        if (has(d["have"])) {                               // info: una imagen nueva (otro tamano) empieza de cero
+            const bool have = d["have"] | false;
+            const uint32_t len = d["len"] | 0u;
+            if (!have || len != g.len || !g.known) { g.data.clear(); g.done = false; }
+            g.known = true; g.have = have; g.len = have ? len : 0;
+        } else if (has(d["d"])) {
+            const uint32_t off = d["off"] | 0u;
+            if (off == g.data.size() && !g.done) {
+                base64Decode(d["d"] | "", g.data);
+                if ((d["last"] | false) || (g.len && g.data.size() >= g.len)) { g.done = true; g.rev++; }
+            }
+        }
     } else if (!strcmp(e, "cwrx")) {
         CwRx& c = m.cwrx;
         bool on = d["on"] | false;
@@ -398,6 +416,30 @@ std::string Cmd::str() const { return line(*(JsonDocument*)doc_); }
 std::string cmdSimple(const char* c) { JsonDocument d; d["c"] = c; return line(d); }
 std::string cmdSub(int s, int g, int k) { JsonDocument d; d["c"] = "sub"; d["sensors"] = s; d["gnss"] = g; if (k) d["sky"] = k; return line(d); }
 std::string cmdHeard(int from, int cnt) { JsonDocument d; d["c"] = "heard"; d["from"] = from; d["cnt"] = cnt; return line(d); }
+std::string cmdSsdvRx(bool info, uint32_t off) {
+    JsonDocument d; d["c"] = "ssdvrx"; d["s"] = info ? "info" : "get";
+    if (!info) d["off"] = off;
+    return line(d);
+}
+bool base64Decode(const char* in, std::vector<uint8_t>& out) {
+    uint32_t acc = 0;
+    int bits = 0;
+    for (; *in; in++) {
+        const char ch = *in;
+        int v;
+        if (ch >= 'A' && ch <= 'Z') v = ch - 'A';
+        else if (ch >= 'a' && ch <= 'z') v = ch - 'a' + 26;
+        else if (ch >= '0' && ch <= '9') v = ch - '0' + 52;
+        else if (ch == '+') v = 62;
+        else if (ch == '/') v = 63;
+        else if (ch == '=' || ch == '\n' || ch == '\r') continue;
+        else return false;
+        acc = (acc << 6) | (uint32_t)v;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out.push_back((uint8_t)(acc >> bits)); }
+    }
+    return true;
+}
 std::string cmdAisList(int from, int cnt) { JsonDocument d; d["c"] = "aislist"; d["from"] = from; d["cnt"] = cnt; return line(d); }
 std::string cmdMsgs(int from, int cnt) { JsonDocument d; d["c"] = "msgs"; d["from"] = from; d["cnt"] = cnt; return line(d); }
 std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack) {

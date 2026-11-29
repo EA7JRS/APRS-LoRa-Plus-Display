@@ -64,6 +64,9 @@ static int64_t unixNow() {
 
 // Paginas del modo de ahora (las que manda el tracker; sin "view", las de un tracker APRS)
 static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.size(); i++) if (v[i] == p) return (int)i; return -1; }
+static const plotter::NavtexLog* nvLog = nullptr;
+static bool (*nvAlarmFn)() = nullptr;
+static void (*nvAckFn)() = nullptr;
 static void fillCtx();
 static std::vector<int> visible() {
     std::vector<int> v = M->view.ok && !M->view.vis.empty() ? M->view.vis : std::vector<int>{P_MAIN, P_MSG, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK};
@@ -73,6 +76,12 @@ static std::vector<int> visible() {
         size_t i = 0;
         while (i < v.size() && v[i] != P_WX) i++;
         v.insert(i < v.size() ? v.begin() + i + 1 : v.end(), P_WIND);
+    }
+    // NAVTEX propio, tras WIND (o TELEMETRY), si hay mensajes por la red
+    if ((nvLog && !nvLog->items().empty()) || page == P_NAVTEX) {
+        int i = indexOf(v, P_WIND);
+        if (i < 0) i = indexOf(v, P_WX);
+        v.insert(i >= 0 ? v.begin() + i + 1 : v.end(), P_NAVTEX);
     }
     // radar APRS propio, tras STATIONS (o MAIN), si hay estaciones con posicion y la nuestra
     if (aprsCount(ctx) > 0 || page == P_APRSRADAR) {
@@ -102,6 +111,8 @@ static void fillCtx() {
     ctx.tideNet = tideNet;
     ctx.tideNetStatus = tideSt ? tideSt() : nullptr;
     ctx.manual = manualOn();
+    ctx.navtex = nvLog;
+    ctx.navtexAlarm = nvAlarmFn ? nvAlarmFn() : false;
 }
 
 // ------------------------------------------------------------------ dibujo
@@ -500,18 +511,29 @@ static void buildThemeMenu() {
     lv_obj_t* p = menuPanel("DISPLAY THEME");
     for (int t = 0; t < TH_COUNT; t++) menuButton(p, themeName(t), true, onThemePick, (void*)(intptr_t)t, t == themeMode ? col::AMBER : 0);
 }
+static void onSarAck(lv_event_t*) { if (nvAckFn) nvAckFn(); closeMenu(nullptr); redraw(); }
+static void onCwListen(lv_event_t*) {
+    trk::send(proto::Cmd("cwrx").text("s", M->cwrx.on ? "stop" : "start").str());
+    closeMenu(nullptr);
+}
 static void buildMenu() {
     if (page == P_TEAM && M->view.group) { buildGmMenu(); return; }    // GM: las acciones del grupo, hechas aqui
     lv_obj_t* p = menuPanel(pageTitle(page));
     const proto::ActionPage* ap = nullptr;
     for (const proto::ActionPage& a : M->actions) if (a.p == page) ap = &a;
-    if (!ap) {
+    if (!ap && page >= 30) {}                                       // paginas propias de la pantalla: sin opciones del tracker
+    else if (!ap) {
         lv_obj_t* l = lv_label_create(p);
         lv_label_set_text(l, M->actionsDone ? "No options on this page" : "Loading the options...");
         lv_obj_set_style_text_font(l, F.txt, 0);
         lv_obj_set_style_text_color(l, C(col::MUTED), 0);
     } else
         for (const proto::Action& a : ap->items) menuButton(p, a.l.c_str(), a.ok, onAct, (void*)a.n.c_str());
+    if (page == P_NAVTEX && nvAlarmFn && nvAlarmFn() && nvAckFn)   // NAVTEX: reconocer la alarma de busqueda y salvamento
+        menuButton(p, "Acknowledge SAR alarm", true, onSarAck, nullptr, col::RED);
+    if (page == P_CW) {                                             // escucha CW del tracker (orden cwrx)
+        menuButton(p, M->cwrx.on ? "Listen CW: stop" : "Listen CW: start", true, onCwListen, nullptr, col::GREEN);
+    }
     // de la propia pantalla (no del tracker): el tema
     static char th[40];
     snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
@@ -540,6 +562,18 @@ static void onAreaClick(lv_event_t* e) {
     }
     if (page == P_ROT && M->view.rsrc >= 0) { if (!menu) buildRotorMenu(); return; }
     fillCtx();
+    if (page == P_NAVTEX) {                                         // lista: abre el mensaje; texto: sigue y al final vuelve
+        if (sub == 0) {
+            lv_point_t pt;
+            lv_indev_get_point(in, &pt);
+            lv_area_t a;
+            lv_obj_get_coords(area, &a);
+            const int row = navtexRowAt(ctx, pt.y - a.y1);
+            if (row >= 0) { navtexOpen(row); sub = 1; redraw(); }
+        } else if (navtexScroll(ctx, 1) < 0) sub = 0;
+        redraw();
+        return;
+    }
     const int n = subViews(page, ctx);
     if (n > 1) { sub = (sub + 1) % n; redraw(); }
     (void)e;
@@ -655,6 +689,7 @@ void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
 
 void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source)) { ctx.store = store; ctx.sourceName = sourceName; }
 void setLanAis(const plotter::AisTargets* t) { ctx.lanAis = t; }
+void setNavtex(const plotter::NavtexLog* log, bool (*alarm)(), void (*ack)()) { nvLog = log; nvAlarmFn = alarm; nvAckFn = ack; }
 void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space) { ctx.netAlerts = alerts; ctx.netSpace = space; }
 
 void show() {
@@ -725,6 +760,29 @@ void update() {
         if (sky != skyAsked) { skyAsked = sky; trk::send(proto::cmdSub(5, 2, sky)); }
         // perfil de altitud: al entrar en la pagina y cada 15 s
         if (page == P_ALT && M->info.capView && now - altAskMs > 15000) { altAskMs = now; trk::send(proto::cmdView(P_ALT)); }
+        // datos de los modos: al entrar en la pagina y de vez en cuando
+        static int polled = -1;
+        static uint32_t pollMs = 0;
+        const bool enter = page != polled;
+        polled = page;
+        auto every = [&](uint32_t ms) { if (enter || now - pollMs >= ms) { pollMs = now; return true; } return false; };
+        if (page == P_SAT && every(10000)) trk::send(proto::cmdSimple("sat"));          // en el modo SAT tambien llega solo cada 2 s
+        else if (page == P_DAP && every(30000)) trk::send(proto::cmdSimple("dapnet"));
+        else if (page == P_FM && every(5000)) trk::send(proto::cmdSimple("fm"));
+        else if (page == P_BCAST && every(5000)) trk::send(proto::cmdSimple("bcast"));
+        else if (page == P_SSDV) {
+            // estado cada 3 s; con una imagen nueva (rxi sube) se pide su tamano y se baja por trozos, uno detras de otro
+            static int askedRxi = -1;
+            static uint32_t getMs = 0, getOff = 0xFFFFFFFF;
+            if (every(3000)) trk::send(proto::cmdSimple("ssdv"));
+            const proto::Ssdv& sv = M->ssdv;
+            proto::SsdvImg& g = M->ssdvImg;
+            if (enter || (sv.ok && sv.rxi != askedRxi)) { askedRxi = sv.rxi; getOff = 0xFFFFFFFF; trk::send(proto::cmdSsdvRx(true)); }
+            if (g.have && !g.done && g.data.size() < g.len) {
+                const uint32_t off = (uint32_t)g.data.size();
+                if (off != getOff || now - getMs > 2000) { getOff = off; getMs = now; trk::send(proto::cmdSsdvRx(false, off)); }
+            }
+        }
         // paginas sin dibujo propio: el texto de la pantalla del tracker (la pone en esa pagina)
         const int scrPage = nativePage(page) ? -1 : page;
         if (scrPage != screenAsked) {

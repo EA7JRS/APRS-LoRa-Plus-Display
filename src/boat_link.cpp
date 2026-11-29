@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "boat_link.h"
+#include <cstring>
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -171,6 +172,38 @@ static void signalK(uint32_t now) {
     }
 }
 
+// NAVTEX: NRX -> mensajes; ALR,...,003,A,V = alarma de busqueda y salvamento sin reconocer (Navtex la repite cada 30 s)
+static plotter::NrxAssembler nrx;
+static plotter::NavtexLog nvLog;
+static bool sarAlarm = false;
+static uint32_t sarSeenMs = 0;
+static void navtexLine(const char* l, uint32_t now) {
+    if (!l || strlen(l) < 7) return;
+    const char* t = l[0] == '$' || l[0] == '!' ? l + 3 : l + 2;      // tras el emisor ($CR...)
+    if (!strncmp(t, "NRX", 3)) {
+        if (nrx.feed(l)) {
+            plotter::NavtexMessage m;
+            while (nrx.take(m)) { nvLog.add(m); if (m.urgent()) { sarAlarm = true; sarSeenMs = now; } }
+        }
+    } else if (!strncmp(t, "ALR", 3) && strstr(l, ",003,")) {        // $CRALR,hhmmss.00,003,A,V,NAVTEX...: A = activa, V = sin reconocer
+        const char* p = strstr(l, ",003,");
+        const bool active = p[5] == 'A', unacked = p[7] == 'V';
+        sarAlarm = active && unacked;
+        sarSeenMs = now;
+    }
+}
+const plotter::NavtexLog& navtex() { return nvLog; }
+bool navtexAlarm() { return sarAlarm; }
+void ackSar() {
+    sarAlarm = false;
+    const char* body = "DPACK,003";
+    unsigned sum = 0;
+    for (const char* q = body; *q; q++) sum ^= (unsigned char)*q;
+    char line[32];
+    const int n = snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
+    net::sendTcp(line, n);                                          // el servidor TCP de Navtex admite ACK,003
+}
+
 static void nmeaLines(uint32_t now) {
     static uint8_t buf[512];
     for (int pass = cfg.tcpKind == net::TCP_SIGNALK ? 1 : 0; pass < 2; pass++) {
@@ -185,6 +218,7 @@ static void nmeaLines(uint32_t now) {
                 lines++;
                 st.netLastMs = now;
                 tsync::offerNmea(lb.line());                        // hora del GPS (gpsd, el movil, el plotter...)
+                navtexLine(lb.line(), now);
                 if (rd.feed(lb.line(), Source::Tcp, now, st_) == NmeaResult::Ais) {
                     tgs.update(rd.ais(), now);
                     st.aisMessages++;

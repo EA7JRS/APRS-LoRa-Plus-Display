@@ -12,6 +12,7 @@
 #include "protocol.h"
 #include "store.h"
 #include "aistargets.h"
+#include "navtex.h"
 #include "tides.h"
 
 namespace tscr {
@@ -46,6 +47,7 @@ struct D {
     void arc(int cx, int cy, int r, int width, uint32_t c, int a0 = 0, int a1 = 360, lv_opa_t opa = LV_OPA_COVER) const;
     void disc(int cx, int cy, int r, uint32_t c, lv_opa_t opa = LV_OPA_COVER) const;
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) const;
+    void image(int x, int y, const lv_image_dsc_t* img) const;              // imagen ya hecha (la SSDV recibida)
     // texto en una linea; y = arriba de la linea; devuelve el ancho dibujado. maxw > 0 recorta con puntos
     int text(int x, int y, const char* s, const lv_font_t* f, uint32_t c, Align a = LEFT, int maxw = 0) const;
     int text(int x, int y, const std::string& s, const lv_font_t* f, uint32_t c, Align a = LEFT, int maxw = 0) const { return text(x, y, s.c_str(), f, c, a, maxw); }
@@ -77,6 +79,8 @@ struct Ctx {
     const std::vector<plotter::Alert>* netAlerts = nullptr;
     const plotter::SpaceWx* netSpace = nullptr;
     const plotter::AisTargets* lanAis = nullptr;   // blancos AIS de la red propia (boat::targets)
+    const plotter::NavtexLog* navtex = nullptr;    // mensajes NAVTEX por la red propia (boat::navtex)
+    bool navtexAlarm = false;                      // alarma de busqueda y salvamento sin reconocer
     const char* (*sourceName)(plotter::Source) = nullptr;
     const char* clockSrc = nullptr;   // quien puso la hora de esta pantalla (GPS, NTP, RTC)
     const tide::Curve* tideNet = nullptr;     // mareas de Open-Meteo bajadas por la WiFi propia
@@ -88,7 +92,10 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
 bool nativePage(int page);
 bool windAvailable(const Ctx& c);
 int aisCount(const Ctx& c);
-int aprsCount(const Ctx& c);                                              // estaciones APRS con posicion (y la nuestra)                                               // blancos AIS (red propia + tracker) para el radar                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
+int aprsCount(const Ctx& c);
+int navtexRowAt(const Ctx& c, int y);                                     // fila de la lista NAVTEX tocada (-1 = ninguna)
+int navtexScroll(const Ctx& c, int dir);                                  // detalle: siguiente trozo del texto; -1 = se acabo (vuelve a la lista)
+void navtexOpen(int index);                                              // estaciones APRS con posicion (y la nuestra)                                               // blancos AIS (red propia + tracker) para el radar                                          // hay viento para la pagina WIND                                                  // se dibuja aqui (si no, el texto de la pantalla del tracker)
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);

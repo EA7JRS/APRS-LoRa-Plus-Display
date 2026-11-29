@@ -147,6 +147,15 @@ struct Bcast {
     std::vector<uint32_t> presets;
 };
 
+// Modo SSDV (imagen): estado (evento ssdv) y la ultima imagen recibida completa (ssdvrx: info y trozos en base64)
+struct Ssdv { bool ok = false, on = false, busy = false, up = false; int tot = 0, sent = 0, rxi = 0, rxp = 0; std::string st; };
+struct SsdvImg {
+    bool known = false, have = false, done = false;
+    uint32_t len = 0;
+    std::vector<uint8_t> data;              // lo descargado hasta ahora (JPEG)
+    int rev = 0;                            // sube cada vez que se completa una imagen
+};
+
 // Barcos AIS (modo 12)
 struct Vessel {
     uint32_t mmsi = 0;
@@ -219,6 +228,8 @@ struct Model {
     Rf rf;
     Eai eai;
     CwRx cwrx;
+    Ssdv ssdv;
+    SsdvImg ssdvImg;
     Fm fm;
     std::vector<FmMem> fmMems;
     int fmMemMax = 32;
@@ -279,6 +290,8 @@ std::string cmdSimple(const char* c);
 std::string cmdSub(int sensorsSec, int gnssSec, int skySec = 0);
 std::string cmdHeard(int from, int cnt);
 std::string cmdAisList(int from, int cnt);
+std::string cmdSsdvRx(bool info, uint32_t off = 0);   // ultima imagen SSDV recibida: info o trozo desde off
+bool base64Decode(const char* in, std::vector<uint8_t>& out);   // anade lo decodificado a out; false si hay caracteres malos
 std::string cmdMsgs(int from, int cnt);
 std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack);
 std::string cmdMode(int mode);
