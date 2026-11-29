@@ -54,7 +54,7 @@ inline int lineH(const lv_font_t* f) { return lv_font_get_line_height(f); }
 
 // Dibujos con nombre
 // Esfera con el estilo de sat-aprs: rosa que gira con lo que va arriba (up), N roja, demora (ambar) e indice de la proa
-void dial(const D& d, int cx, int cy, int R, float up, bool hasBrg, float brg, bool headingUp);
+void dial(const D& d, int cx, int cy, int R, float up, bool hasBrg, float brg, bool headingUp, bool hasNeedle = false, float needle = 0);   // needle: aguja azul del rotor
 void skyPlot(const D& d, int cx, int cy, int R, const proto::Sky& sky);
 void snrBars(const D& d, int x, int y, int w, int h, const proto::Sky& sky);
 void moonDisc(const D& d, int cx, int cy, int r, double lit, bool waxing, bool south);
@@ -79,6 +79,7 @@ struct Ctx {
     const char* clockSrc = nullptr;   // quien puso la hora de esta pantalla (GPS, NTP, RTC)
     const tide::Curve* tideNet = nullptr;     // mareas de Open-Meteo bajadas por la WiFi propia
     const char* tideNetStatus = nullptr;
+    bool manual = false;                      // rotor movido a mano desde aqui (rotext)
 };
 int subViews(int page, const Ctx& c);                                      // cuantas vistas tiene (1 = solo una)
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right);

@@ -181,6 +181,10 @@ int main() {
     CHECK(m.spaceOk && m.spaceSsn == 98 && m.spaceHp > 3.6f && m.spaceHpTime == 1795999000 && m.spaceMuf > 17.3f && m.spaceFof2 > 6 && m.spaceAtMs == 9000);
     CHECK(proto::applyEvent(m, R"J({"e":"spacewx","ok":true,"sfi":140})J") && m.spaceMuf < 0 && m.spaceSsn < 0);
 
+    CHECK(proto::applyEvent(m, R"J({"e":"view","p":-1,"vis":[0,8],"rs":"OK","rsrc":2,"rti":1,"raz":123.4,"rel":12.5,"rtrk":true,"rtn":"ED7ZAB","rkm":33,"raa":120.0,"rae":10.0,"rf":145600000})J"));
+    CHECK(m.view.rsrc == 2 && m.view.rti == 1 && m.view.raz > 123 && m.view.rtrk && m.view.rtn == "ED7ZAB" && m.view.rkm == 33 && m.view.raa == 120.0f && m.view.rf == 145600000u);
+    CHECK(proto::applyEvent(m, R"J({"e":"view","p":-1,"vis":[0]})J") && m.view.rsrc == -1 && m.view.raz == proto::NA);
+
     printf("%d comprobaciones, %d fallos\n", total, fails);
     return fails ? 1 : 0;
 }

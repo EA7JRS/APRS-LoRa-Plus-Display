@@ -88,11 +88,13 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 
 **HF** (last TELEMETRY view, with space weather and a position): current LUF, optimum working frequency and MUF and the state of the 10 bands from 160 to 10 m (open, fair, poor, absorbed, shut), with the tracker's formulas: solar flux (or sunspots), sun elevation here, X-rays, L1 solar wind and Kp / Hp30. When the app sends the ionosonde MUF, that one is used.
 
+**ROTOR** (with the rotor enabled in the tracker): centred dial with the target (amber) and the rotor needle (blue), and in the corners the target azimuth and elevation, the source with its distance and the rotor position. Tapping the page opens the control: manual (azimuth ±10°, elevation ±5°; the tracker follows while the screen repeats it, until AUTO or 10 min), PARK, the source (APRS, fixed target, last heard, CW beacon, sun, moon) and the fixed target.
+
 **Emergencies**: a window over any screen, also with the tabs and on the 7B / LCD-7, like the plotter's and the app's: APRS emergency beacon or message, man overboard, AIS distress and collision risk (with distance, bearing, position and text; SILENCE silences the tracker's alarm, STATION opens the station, CLOSE closes it and that station does not reopen it for 10 min) and the own emergency (SOS, EAI, man down: I'M OK and STOP).
 
 **Theme** (*Display theme*, in the OK menu): automatic (light with the sun up at the tracker's position, dark at night), dark, light and night / tactical in red, green or blue (everything in shades of one colour on black, symbols and dial included). It is remembered.
 
-Pages drawn here: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
+Pages drawn here: ROTOR, MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial, centred, with heading, bearing, distance and ETA in the four corners), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
 
 ## 5. Radio-style interface (7B v2 and LCD-7 v2)
 

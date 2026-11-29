@@ -251,6 +251,8 @@ bool applyEvent(Model& m, const char* text) {
         v.qnh = d["qnh"] | -1.0f; v.qf = S(d["qf"]);
         v.fc = S(d["fc"]); v.fcn = d["fcn"] | false; v.msl = d["msl"] | -1.0f; v.d3 = d["d3"] | NA; v.d3n = d["d3n"] | false; v.trd = S(d["trd"]);
         v.frost = d["frost"] | NA; v.iaqw = d["iaqw"] | -1;
+        v.rs = S(d["rs"]); v.rsrc = d["rsrc"] | -1; v.rti = d["rti"] | 0; v.raz = d["raz"] | NA; v.rel = d["rel"] | NA; v.rtrk = d["rtrk"] | false;
+        v.rtn = S(d["rtn"]); v.rkm = d["rkm"] | 0; v.raa = d["raa"] | NA; v.rae = d["rae"] | NA; v.rf = d["rf"] | 0u;
         if (d["ap"].is<JsonArrayConst>()) {
             v.ap.clear();
             for (JsonVariantConst x : d["ap"].as<JsonArrayConst>()) v.ap.push_back(x | 0);

@@ -89,11 +89,13 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 
 **HF** (última vista de TELEMETRY, con tiempo espacial y posición): LUF, frecuencia óptima y MUF de ahora y estado de las 10 bandas de 160 a 10 m (abierta, regular, mala, absorbida, cerrada), con las fórmulas del tracker: flujo solar (o manchas solares), altura del sol aquí, rayos X, viento solar de L1 y Kp / Hp30. Si la app manda la MUF de la ionosonda, manda esa.
 
+**ROTOR** (con el rotor activado en el tracker): esfera centrada con el objetivo (ámbar) y la aguja del rotor (azul), y en las esquinas el acimut y la elevación del objetivo, la fuente con su distancia y la posición del rotor. Tocar la página abre el control: a mano (acimut ±10°, elevación ±5°; el tracker lo sigue mientras la pantalla lo repite, hasta AUTO o 10 min), PARK, la fuente (APRS, objetivo fijo, última oída, baliza CW, sol, luna) y el objetivo fijo.
+
 **Emergencias**: ventana sobre cualquier pantalla, también con las pestañas y en la 7B / LCD-7, como la del plotter y la app: baliza o mensaje de emergencia APRS, hombre al agua, socorro y riesgo de abordaje AIS (con distancia, rumbo, posición y texto; SILENCE calla la alarma del tracker, STATION abre la estación, CLOSE la cierra y esa estación no la vuelve a abrir en 10 min) y la emergencia propia (SOS, EAI, hombre caído: I'M OK y STOP).
 
 **Tema** (*Display theme*, en el menú de OK): automático (claro con el sol arriba en la posición del tracker, oscuro de noche), oscuro, claro y nocturno / táctico en rojo, verde o azul (todo en tonos de un color sobre negro, también los símbolos y la esfera). Se recuerda.
 
-Páginas dibujadas aquí: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, centrada, con rumbo, demora, distancia y llegada en las cuatro esquinas), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
+Páginas dibujadas aquí: ROTOR, MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, centrada, con rumbo, demora, distancia y llegada en las cuatro esquinas), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
 
 ## 5. Interfaz tipo emisora (7B v2 y LCD-7 v2)
 

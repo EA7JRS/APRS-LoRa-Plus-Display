@@ -339,6 +339,34 @@ static void pCompass(const D& d, const Ctx& c, std::string& title, std::string& 
     }
 }
 
+// ================================================================ ROTOR
+// El rotor que mueve el tracker: esfera centrada con el objetivo (ambar) y la aguja del rotor (azul), datos en las esquinas.
+// Tocar la pagina abre el control (fuente, objetivo fijo, a mano y PARK: tscr.cpp)
+static const char* rotorSource(int s) {
+    switch (s) { case 0: return "Satellite"; case 1: return "APRS GO TO"; case 2: return "Fixed target"; case 3: return "External";
+                 case 4: return "Last heard"; case 5: return "CW beacon"; case 6: return "Sun"; case 7: return "Moon"; default: return "-"; }
+}
+static void pRot(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::View& v = c.m->view;
+    title = "ROTOR";
+    right = v.rs;
+    if (v.rsrc < 0) { d.text(d.w / 2, d.h / 3, "Rotor off in the tracker", F.txt, col::MUTED, CENTER); return; }
+    const bool tgt = v.raz != proto::NA, act = v.raa != proto::NA;
+    const int R = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    dial(d, d.w / 2, d.h / 2, R, 0, tgt, tgt ? v.raz : 0, false, act, act ? v.raa : 0);
+    const lv_font_t* big = SZ == Size::S ? F.boldL : F.big;
+    corner(d, false, false, "TARGET AZ", tgt ? fmt("%03d", (int)std::lround(v.raz) % 360) : std::string("---"), big, col::AMBER,
+           tgt ? std::string(cardinal16(v.raz)) + (v.rtrk ? "  tracking" : "") : "no target", tgt ? col::TEXT : col::MUTED);
+    corner(d, true, false, "EL", v.rel != proto::NA ? fmt("%.0f", v.rel) : std::string("--"), F.monoL, v.rel != proto::NA && v.rel < 0 ? col::MUTED : col::AMBER);
+    std::string name = v.rtn.empty() ? rotorSource(v.rsrc) : v.rtn;
+    std::string ex = v.rsrc == 2 ? fmt("fixed %d", v.rti + 1) : rotorSource(v.rsrc);
+    if (v.rkm > 0) ex += fmt("  %d km", v.rkm);
+    if (v.rf) ex += fmt("  %.3f", v.rf / 1e6);
+    corner(d, false, true, "SOURCE", name, F.mono, col::TEXT, ex);
+    corner(d, true, true, "ROTOR", act ? fmt("%03.0f/%02.0f", v.raa, v.rae == proto::NA ? 0 : v.rae) : std::string("---"), F.monoL, act ? col::CYAN : col::MUTED,
+           c.manual ? "MANUAL" : "", col::AMBER);
+}
+
 // ================================================================ ALTIMETER
 static void pAlt(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::Model& m = *c.m;
@@ -770,7 +798,7 @@ int subViews(int page, const Ctx& c) {
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -784,6 +812,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_ALT: pAlt(d, c, title, right); break;
         case P_WX: pWx(d, c, title, right); break;
         case P_CLOCK: pClock(d, c, title, right); break;
+        case P_ROT: pRot(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }

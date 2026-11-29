@@ -171,6 +171,12 @@ struct View {
     std::string lrc;
     float hdg = NA, dec = 0, alt = NA, vs = 0, asc = 0, dsc = 0, qnh = -1, msl = -1, d3 = NA, frost = NA;
     double tla = NA, tlo = NA;              // posicion del destino de la brujula
+    // ROTOR (rotor activado en el tracker): estado, fuente (-1 = sin rotor), objetivo fijo, objetivo y posicion del rotor
+    std::string rs, rtn;
+    int rsrc = -1, rti = 0, rkm = 0;
+    bool rtrk = false;
+    float raz = NA, rel = NA, raa = NA, rae = NA;
+    uint32_t rf = 0;
     std::vector<int> ap;                    // perfil de altitud (m), el mas antiguo primero; paso aps ms
     uint32_t apAtMs = 0;
 };

@@ -8,6 +8,7 @@
 #include "tracker_link.h"
 #include "board.h"
 #include <lvgl.h>
+#include <cmath>
 #include <ctime>
 #include <cstring>
 #include <vector>
@@ -69,6 +70,7 @@ static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.
 
 static const char* (*clockFn)() = nullptr;
 void setClockSource(const char* (*fn)()) { clockFn = fn; }
+static bool manualOn();
 static const tide::Curve* tideNet = nullptr;
 static const char* (*tideSt)() = nullptr;
 void setTides(const tide::Curve* net, const char* (*status)()) { tideNet = net; tideSt = status; }
@@ -77,6 +79,7 @@ static void fillCtx() {
     ctx.clockSrc = clockFn ? clockFn() : nullptr;
     ctx.tideNet = tideNet;
     ctx.tideNetStatus = tideSt ? tideSt() : nullptr;
+    ctx.manual = manualOn();
 }
 
 // ------------------------------------------------------------------ dibujo
@@ -253,7 +256,7 @@ static lv_obj_t* menuPanel(const char* title) {
     lv_obj_set_clickable(menu, true);
     lv_obj_add_event_cb(menu, closeMenu, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* p = lv_obj_create(menu);
-    lv_obj_set_size(p, board::W - 2 * pad, board::H * 3 / 4);
+    lv_obj_set_size(p, board::W - 2 * pad, board::H - 2 * pad);
     lv_obj_center(p);
     lv_obj_set_style_bg_color(p, C(col::CARD), 0);
     lv_obj_set_style_border_color(p, C(col::CYAN), 0);
@@ -268,6 +271,73 @@ static lv_obj_t* menuPanel(const char* title) {
     lv_obj_set_style_text_color(t, C(col::CYAN), 0);
     return p;
 }
+// ---- control del rotor (pagina ROTOR): fuente, objetivo fijo, a mano (rotext cada 5 s mientras dure) y PARK
+static bool manOn = false;
+static float manAz = 0, manEl = 0;
+static uint32_t manSentMs = 0, manStartMs = 0;
+static void manSend() {
+    trk::send(proto::Cmd("rotext").num("az", (double)manAz).num("el", (double)manEl).str());
+    manSentMs = nowMs();
+}
+static void onManual(lv_event_t* e) {
+    const int k = (int)(intptr_t)lv_event_get_user_data(e);         // 0 / 1 acimut -10 / +10, 2 / 3 elevacion +5 / -5
+    const proto::View& v = M->view;
+    if (!manOn) {
+        manAz = v.raa != proto::NA ? v.raa : v.raz != proto::NA ? v.raz : 0;
+        manEl = v.rae != proto::NA ? v.rae : v.rel != proto::NA && v.rel > 0 ? v.rel : 0;
+        manOn = true;
+        manStartMs = nowMs();
+    }
+    if (k == 0) manAz -= 10; else if (k == 1) manAz += 10; else if (k == 2) manEl += 5; else if (k == 3) manEl -= 5;
+    manAz = std::fmod(manAz + 360.0f, 360.0f);
+    manEl = manEl < 0 ? 0 : manEl > 90 ? 90 : manEl;
+    manSend();
+    redraw();
+}
+static void onAuto(lv_event_t*) { manOn = false; closeMenu(nullptr); redraw(); }       // el tracker vuelve a su fuente a los 15 s
+static void onPark(lv_event_t*) { manOn = false; trk::send(proto::Cmd("rotext").flag("park", true).str()); closeMenu(nullptr); }
+static void onSource(lv_event_t* e) { manOn = false; trk::send(proto::Cmd("tgt").num("src", (int)(intptr_t)lv_event_get_user_data(e)).str()); trk::send(proto::cmdView(-1)); closeMenu(nullptr); }
+static void onTarget(lv_event_t* e) { trk::send(proto::Cmd("tgt").num("sel", (int)(intptr_t)lv_event_get_user_data(e)).str()); trk::send(proto::cmdView(-1)); closeMenu(nullptr); }
+static lv_obj_t* rowBox(lv_obj_t* p) {
+    lv_obj_t* r = lv_obj_create(p);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(r, pad / 2 + 2, 0);
+    lv_obj_set_style_pad_row(r, pad / 2 + 2, 0);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW_WRAP);
+    return r;
+}
+static void small(lv_obj_t* b, int perRow) { lv_obj_set_width(b, (board::W - 4 * pad) / perRow - pad); }
+static void sectionLabel(lv_obj_t* p, const char* t) {
+    lv_obj_t* l = lv_label_create(p);
+    lv_label_set_text(l, t);
+    lv_obj_set_style_text_font(l, F.lab, 0);
+    lv_obj_set_style_text_color(l, C(col::MUTED), 0);
+}
+static void buildRotorMenu() {
+    trk::send(proto::cmdSimple("tgtlist"));
+    lv_obj_t* p = menuPanel("ROTOR CONTROL");
+    const proto::View& v = M->view;
+    sectionLabel(p, manOn ? "MANUAL (on)" : "MANUAL");
+    lv_obj_t* m = rowBox(p);
+    small(menuButton(m, LV_SYMBOL_LEFT " 10", true, onManual, (void*)0, col::CYAN), 4);
+    small(menuButton(m, "10 " LV_SYMBOL_RIGHT, true, onManual, (void*)1, col::CYAN), 4);
+    small(menuButton(m, LV_SYMBOL_UP " 5", true, onManual, (void*)2, col::CYAN), 4);
+    small(menuButton(m, LV_SYMBOL_DOWN " 5", true, onManual, (void*)3, col::CYAN), 4);
+    lv_obj_t* k = rowBox(p);
+    small(menuButton(k, "PARK", true, onPark, nullptr, col::AMBER), 2);
+    small(menuButton(k, "AUTO", true, onAuto, nullptr, col::GREEN), 2);
+    sectionLabel(p, "SOURCE");
+    lv_obj_t* r = rowBox(p);
+    static const struct { int s; const char* n; } SRC[] = {{1, "APRS"}, {2, "FIXED"}, {4, "HEARD"}, {5, "CW"}, {6, "SUN"}, {7, "MOON"}};
+    for (const auto& x : SRC) small(menuButton(r, x.n, true, onSource, (void*)(intptr_t)x.s, v.rsrc == x.s ? col::AMBER : 0), 3);
+    if (v.rsrc == 2 && M->targets.ok && !M->targets.items.empty()) {
+        sectionLabel(p, "FIXED TARGET");
+        lv_obj_t* t = rowBox(p);
+        for (const proto::Target& g : M->targets.items) small(menuButton(t, g.n.empty() ? "-" : g.n.c_str(), !g.n.empty(), onTarget, (void*)(intptr_t)g.i, g.i == v.rti ? col::AMBER : 0), 2);
+    }
+}
+
 static void buildThemeMenu() {
     lv_obj_t* p = menuPanel("DISPLAY THEME");
     for (int t = 0; t < TH_COUNT; t++) menuButton(p, themeName(t), true, onThemePick, (void*)(intptr_t)t, t == themeMode ? col::AMBER : 0);
@@ -308,6 +378,7 @@ static void onAreaClick(lv_event_t* e) {
         const int row = listRowAt(pt.y - a.y1);
         if (row >= 0 && row < (int)M->heard.size()) { setLastIndex(row); setPage(P_LAST); return; }
     }
+    if (page == P_ROT && M->view.rsrc >= 0) { if (!menu) buildRotorMenu(); return; }
     fillCtx();
     const int n = subViews(page, ctx);
     if (n > 1) { sub = (sub + 1) % n; redraw(); }
@@ -457,6 +528,8 @@ bool startPending() { const bool p = pending; pending = false; return p; }
 bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN); }
 bool wantsMsgs() { return on && page == P_MSG; }
 bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
+static bool manualOn() { return manOn; }
+void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }
 void goPage(int p) { setPage(p); }
 void openStation(const std::string& call) {
     for (size_t i = 0; i < M->heard.size(); i++) if (M->heard[i].call == call) { setLastIndex((int)i); break; }
@@ -493,6 +566,8 @@ void update() {
     const std::vector<int> v = visible();
     if (!v.empty() && indexOf(v, page) < 0) onHome(nullptr);
     rebuildMenuIfLoaded();
+    if (manOn && linked && now - manSentMs > 5000) manSend();           // rotext caduca a los 15 s: se repite
+    if (manOn && now - manStartMs > 600000) { manOn = false; redraw(); }   // a mano como mucho 10 min
     if (now - themeCheckMs > 30000 || !themeCheckMs) { themeCheckMs = now; if (!menu) applyTheme(false); }   // automatico: al salir y ponerse el sol
     if (M->revision != drawnRev || now / 1000 != drawnSec || (M->view.sos && now % 1000 < 400)) redraw();
 }

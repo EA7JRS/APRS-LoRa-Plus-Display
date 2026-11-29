@@ -132,7 +132,7 @@ int D::text(int x, int y, const char* s, const lv_font_t* f, uint32_t c, Align a
 }
 
 // ------------------------------------------------------------------ esfera (estilo sat-aprs, como r7_core / lcd_ui.h)
-void dial(const D& d, int cx, int cy, int R0, float up, bool hasBrg, float brg, bool headingUp) {
+void dial(const D& d, int cx, int cy, int R0, float up, bool hasBrg, float brg, bool headingUp, bool hasNeedle, float needle) {
     const float s = R0 / 106.0f;
     auto at = [&](float deg, float r, float side, float& px, float& py) {
         const float t = (deg - up) * (float)M_PI / 180.0f, ux = sinf(t), uy = -cosf(t);
@@ -181,6 +181,15 @@ void dial(const D& d, int cx, int cy, int R0, float up, bool hasBrg, float brg, 
         const uint32_t G = 0x3CE68A;
         d.tri(cx, cy - 104 * s, cx - 7 * s, cy - 118 * s, cx + 7 * s, cy - 118 * s, G);
         d.line(cx, cy - 100 * s, cx, cy - 84 * s, R0 > 70 ? 3 : 2, G);
+    }
+    if (hasNeedle) {                                                // aguja del rotor: contrapeso y punta en dos tonos (como la 7B v2)
+        float a0, b0, a1, b1, a2, b2;
+        at(needle, 0, -5, a0, b0); at(needle, -34, 0, a1, b1); at(needle, 0, 5, a2, b2);
+        d.tri(a0, b0, a1, b1, a2, b2, 0x475569);
+        at(needle, 0, -7, a0, b0); at(needle, 86, 0, a1, b1); at(needle, 0, 0, a2, b2);
+        d.tri(a0, b0, a1, b1, a2, b2, 0x7dd3fc);
+        at(needle, 0, 0, a0, b0); at(needle, 86, 0, a1, b1); at(needle, 0, 7, a2, b2);
+        d.tri(a0, b0, a1, b1, a2, b2, 0x0284c7);
     }
     const int h = (int)(8 * s) + 1;
     d.disc(cx, cy, h, 0x0f172a);

@@ -36,4 +36,5 @@ bool wantsMsgs();
 void goPage(int page);          // para el arnes del PC
 void openStation(const std::string& call);   // LAST APRS con esa estacion (ventana de emergencia)
 void setSub(int sub);
+void tapPage();                 // arnes del PC: como tocar la pagina
 }  // namespace tscr
