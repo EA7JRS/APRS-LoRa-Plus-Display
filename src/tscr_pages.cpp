@@ -16,6 +16,13 @@
 #include <algorithm>
 #include <cstdarg>
 
+LV_FONT_DECLARE(app_cond_13)
+LV_FONT_DECLARE(app_cond_14)
+LV_FONT_DECLARE(app_cond_18)
+LV_FONT_DECLARE(app_bold_14)
+LV_FONT_DECLARE(app_bold_18)
+LV_FONT_DECLARE(app_bold_22)
+
 namespace tscr {
 
 using namespace tf;
@@ -377,34 +384,60 @@ static WindNow windNow(const Ctx& c) {
 }
 bool windAvailable(const Ctx& c) { const WindNow w = windNow(c); return w.app || w.tru; }
 
-static void rose(const D& d, int cx, int cy, int R, const WindNow& w) {
-    d.disc(cx, cy, R, col::SCREEN);
-    d.arc(cx, cy, R, 2, 0x2F5F88);
-    const int aw = R > 120 ? 12 : R > 80 ? 9 : 6;
-    d.arc(cx, cy, R - 4 - aw / 2, aw, 0xD9413A, 210, 250);         // cenida por babor (300-340 desde la proa)
-    d.arc(cx, cy, R - 4 - aw / 2, aw, 0x3FA65A, 290, 330);         // y por estribor (20-60)
-    const lv_font_t* f = R > 120 ? F.bold : F.lab;
-    const int lr = R - aw - (R > 120 ? 26 : 18);
-    for (int a = 0; a < 360; a += 30) {
-        const float t = a * (float)M_PI / 180;
-        d.text(cx + (int)(sinf(t) * lr), cy - (int)(cosf(t) * lr) - lineH(f) / 2, std::to_string(a > 180 ? 360 - a : a), f, col::TEXT, CENTER);
+// misma esfera que COMPASS (estilo de sat-aprs): degradado, graduacion cada 5 grados, numeros cada 30 (0-180 a cada
+// banda); sobre el bisel, los sectores de cenida; agujas del viento del borde hacia el barco
+static void rose(const D& d, int cx, int cy, int R0, const WindNow& w) {
+    const float s = R0 / 106.0f;
+    auto at = [&](float deg, float r, float side, float& px, float& py) {
+        const float t = deg * (float)M_PI / 180.0f, ux = sinf(t), uy = -cosf(t);
+        px = cx + (r * ux - side * uy) * s; py = cy + (r * uy + side * ux) * s;
+    };
+    for (int i = 0; i <= 12; i++) {                                 // degradado radial
+        const float f = i / 12.0f, r = R0 * (1.0f - 0.62f * f);
+        auto mix = [&](int a, int b) { return (uint32_t)(a + (b - a) * f); };
+        d.disc(cx, (int)(cy - 0.08f * R0 * f), (int)r, mix(0x06, 0x16) << 16 | mix(0x0b, 0x28) << 8 | mix(0x14, 0x3a));
+    }
+    const int bw = (int)(8 * s) + 1;                                // sectores de cenida en el bisel: babor 300-340, estribor 20-60
+    d.arc(cx, cy, (int)(99 * s), bw, 0xD9413A, 210, 250);
+    d.arc(cx, cy, (int)(99 * s), bw, 0x3FA65A, 290, 330);
+    d.arc(cx, cy, R0, 2, 0x334155);
+    d.arc(cx, cy, (int)(62 * s), 1, 0x1e293b);
+    for (int g = 0; g < 360; g += 5) {
+        const bool mayor = g % 30 == 0, media = g % 10 == 0;
+        float x0, y0, x1, y1;
+        at((float)g, mayor ? 90.0f : media ? 94.0f : 97.0f, 0, x0, y0); at((float)g, 103, 0, x1, y1);
+        d.line(x0, y0, x1, y1, mayor ? (R0 > 70 ? 2 : 1) + (R0 > 130) : 1, mayor ? 0xe2e8f0 : media ? 0x94a3b8 : 0x475569);
+    }
+    const lv_font_t* fl = R0 > 110 ? &app_bold_22 : R0 > 70 ? &app_bold_18 : &app_bold_14;
+    const lv_font_t* fn = R0 > 110 ? &app_cond_18 : R0 > 70 ? &app_cond_14 : &app_cond_13;
+    for (int g = 0; g < 360; g += 30) {
+        const bool fuerte = g % 90 == 0;                            // proa, traves y popa
+        if (!fuerte && R0 < 56) continue;
+        float px, py;
+        at((float)g, fuerte ? 74.0f : 77.0f, 0, px, py);
+        const lv_font_t* f = fuerte ? fl : fn;
+        d.text((int)px, (int)py - lineH(f) / 2, std::to_string(g > 180 ? 360 - g : g), f, fuerte ? 0xf1f5f9 : 0x94a3b8, CENTER);
     }
     // el barco visto desde arriba, proa arriba
-    const float hw = R / 8.0f, hl = R / 3.0f;
+    const float hw = 12, hl = 34;
     const float xs[8] = {0, 0.80f, 1.0f, 0.92f, -0.92f, -1.0f, -0.80f, 0}, ys[8] = {-1.0f, -0.45f, 0.15f, 1.0f, 1.0f, 0.15f, -0.45f, -1.0f};
-    for (int i = 0; i < 7; i++) d.line(cx + xs[i] * hw, cy + ys[i] * hl, cx + xs[i + 1] * hw, cy + ys[i + 1] * hl, 2, 0xB7C8D9);
+    for (int i = 0; i < 7; i++) d.line(cx + xs[i] * hw * s, cy + ys[i] * hl * s, cx + xs[i + 1] * hw * s, cy + ys[i + 1] * hl * s, R0 > 70 ? 2 : 1, 0x94a3b8);
     // si las dos agujas van juntas, cada letra se aparta hacia su lado para no pisarse
     const bool close = w.app && w.truAngle && std::fabs(wrap180(w.awa - w.twa)) < 30;
-    const float side = close ? lineH(F.bold) * 0.55f * (wrap180(w.twa - w.awa) >= 0 ? 1 : -1) : 0;
-    auto needle = [&](double ang, uint32_t col, int width, const char* mark, float off) {
-        const float t = (float)(ang * M_PI / 180), sx = sinf(t), cyy = -cosf(t);
-        const float outer = R - 4, inner = R * 0.55f;
-        d.line(cx + sx * outer, cy + cyy * outer, cx + sx * inner, cy + cyy * inner, width, col);
-        const float mr = inner - lineH(F.bold) * 0.6f;               // la letra, en la punta de dentro (como el instrumento)
-        d.text((int)(cx + sx * mr - cyy * off), (int)(cy + cyy * mr + sx * off) - lineH(F.bold) / 2, mark, F.bold, col, CENTER);
+    const float side = close ? 9.0f * (wrap180(w.twa - w.awa) >= 0 ? 1 : -1) : 0;
+    auto needle = [&](double ang, uint32_t light, uint32_t dark, float half, const char* mark, float off) {
+        const float g = (float)ang;                                 // del borde (de donde viene) hacia el barco, en dos tonos
+        float a0, b0, a1, b1, a2, b2;
+        at(g, 100, -half, a0, b0); at(g, 52, 0, a1, b1); at(g, 100, 0, a2, b2);
+        d.tri(a0, b0, a1, b1, a2, b2, light);
+        at(g, 100, 0, a0, b0); at(g, 52, 0, a1, b1); at(g, 100, half, a2, b2);
+        d.tri(a0, b0, a1, b1, a2, b2, dark);
+        const lv_font_t* f = R0 > 110 ? &app_bold_22 : R0 > 70 ? &app_bold_18 : &app_bold_14;
+        at(g, 42, off, a0, b0);
+        d.text((int)a0, (int)b0 - lineH(f) / 2, mark, f, light, CENTER);
     };
-    if (w.truAngle) needle(w.twa, 0x4DA3FF, R > 120 ? 5 : 4, "R", side);
-    if (w.app) needle(w.awa, 0xFF9F43, R > 120 ? 7 : 5, "A", -side);
+    if (w.truAngle) needle(w.twa, 0x7dd3fc, 0x0284c7, 5, "R", side);
+    if (w.app) needle(w.awa, 0xFFB86B, 0xE8741A, 6.5f, "A", -side);
 }
 
 static void pWind(const D& d, const Ctx& c, std::string& title, std::string& right) {
