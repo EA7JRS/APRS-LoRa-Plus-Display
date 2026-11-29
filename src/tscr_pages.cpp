@@ -11,6 +11,7 @@
 #include "tides.h"
 #include "jpeg565.h"
 #include "cwkey_core.h"
+#include "satdec.h"
 #include <src/lvgl_private.h>
 #include "motion.h"
 #include "wind.h"
@@ -919,10 +920,105 @@ static std::vector<std::string> wrapLines(const std::string& text, const lv_font
 // ================================================================ SATELLITE
 // Vista 0: cielo con el satelite (corona con los grados, anillos de 30 y 60 grados) y en las esquinas elevacion, acimut,
 // distancia y la cuenta hasta AOS / LOS. Vista 1: lo recibido del satelite (telemetria y paquetes del receptor satrx)
+// ---- tramas enteras del satelite (satfr) y su telemetria (src/satdec.*): lista (vista 2) y una trama (vista 3)
+static int sfIndex = 0, sfScroll = 0, sfPerPage = 1, sfTotal = 0;
+void satFrameOpen(int index) { sfIndex = index; sfScroll = 0; }
+static int sfRowH() { return lineH(F.mono) + lineH(F.lab) + 6; }
+static int sfHead() { return lineH(F.lab) + 4; }
+int satFrameRowAt(const Ctx& c, int y) {
+    y -= sfHead();
+    if (y < 0) return -1;
+    const int r = y / sfRowH();
+    return r < (int)c.m->satFrames.size() ? r : -1;
+}
+static const proto::SatFrame* sfAt(const Ctx& c, int i) {          // 0 = la mas nueva
+    const std::vector<proto::SatFrame>& v = c.m->satFrames;
+    return i >= 0 && i < (int)v.size() ? &v[v.size() - 1 - i] : nullptr;
+}
+static std::string sfWhen(const proto::SatFrame& f) {
+    if (!f.t) return fmt("#%u", (unsigned)f.n);
+    return fmt("%02d:%02d:%02dZ", (int)(f.t / 3600 % 24), (int)(f.t / 60 % 60), (int)(f.t % 60));
+}
+static std::string sfField(const satdec::Result& r, const char* n) {
+    for (const satdec::Field& f : r.fields) if (f.name == n) return f.value;
+    return "";
+}
+static void pSatFrames(const D& d, const Ctx& c) {
+    const std::vector<proto::SatFrame>& v = c.m->satFrames;
+    d.text(0, 0, fmt("%d frames", (int)v.size()) + (c.m->satFrLast > (v.empty() ? 0 : v.back().n) ? "  (loading)" : ""), F.lab, col::MUTED);
+    d.text(d.w, 0, "tap: open", F.lab, col::MUTED, RIGHT);
+    if (v.empty()) {
+        d.text(d.w / 2, d.h / 2 - lineH(F.txt), "No frames yet", F.txt, col::MUTED, CENTER);
+        d.text(d.w / 2, d.h / 2 + 4, "Whole frames arrive with the receiver on (FSK / LoRa)", F.lab, col::MUTED, CENTER, d.w);
+        return;
+    }
+    const int rh = sfRowH();
+    int y = sfHead();
+    for (int i = 0; i < (int)v.size() && y + rh <= d.h; i++, y += rh) {
+        const proto::SatFrame& f = *sfAt(c, i);
+        const satdec::Result r = satdec::decode(f.k, f.sat, f.d.data(), f.d.size());
+        const uint32_t cc = r.known ? col::GREEN : r.decoder.rfind("AX.25", 0) == 0 ? col::CYAN : col::AMBER;
+        d.fill(0, y, 5, rh - 5, cc, 2);
+        const std::string from = sfField(r, "From");
+        const std::string who = !from.empty() ? from + " > " + sfField(r, "To") : f.k;
+        const int ww = d.text(10, y, sfWhen(f), F.mono, col::MUTED);
+        d.text(18 + ww, y, who, F.mono, col::TEXT, LEFT, d.w - 18 - ww - textW("-120 dBm", F.lab) - 6);
+        d.text(d.w, y + (lineH(F.mono) - lineH(F.lab)) / 2, fmt("%d dBm", f.rssi), F.lab, col::MUTED, RIGHT);
+        std::string sub = r.decoder + "  " + sfField(r, "Length") + " B";
+        if (!r.text.empty()) sub += "  " + r.text;
+        d.text(10, y + lineH(F.mono), sub, F.lab, r.known ? col::GREEN : col::MUTED, LEFT, d.w - 10);
+    }
+}
+static void pSatFrame(const D& d, const Ctx& c) {
+    const proto::SatFrame* fp = sfAt(c, sfIndex);
+    if (!fp) { sfIndex = 0; fp = sfAt(c, 0); }
+    if (!fp) { pSatFrames(d, c); return; }
+    const proto::SatFrame& f = *fp;
+    const satdec::Result r = satdec::decode(f.k, f.sat, f.d.data(), f.d.size());
+    int y = 0;
+    d.text(0, y, sfWhen(f) + "  " + f.k, F.mono, col::CYAN);
+    std::string lvl = fmt("%d dBm", f.rssi) + (f.k == "LoRa" ? fmt("  SNR %d", f.snr) : std::string(""));
+    d.text(d.w, y + (lineH(F.mono) - lineH(F.lab)) / 2, lvl, F.lab, col::MUTED, RIGHT);
+    y += lineH(F.mono);
+    d.text(0, y, r.decoder + (f.f ? fmt("  %.4f MHz", f.f / 1e6) : std::string("")) + (f.sat ? fmt("  NORAD %u", (unsigned)f.sat) : std::string("")),
+           F.lab, r.known ? col::GREEN : col::MUTED, LEFT, d.w);
+    y += lineH(F.lab) + 4;
+    // lineas: campos, texto y volcado hexadecimal, por paginas
+    struct L { std::string a, b; uint32_t c; const lv_font_t* f; };
+    std::vector<L> ls;
+    const lv_font_t* mf = SZ == Size::S ? F.lab : F.mono;
+    for (const satdec::Field& x : r.fields) ls.push_back({x.name, x.value + (x.unit.empty() ? "" : " " + x.unit), col::TEXT, F.txt});
+    if (!r.text.empty()) for (const std::string& t : wrapLines(r.text, F.txt, d.w - 4)) ls.push_back({"", t, col::GREEN, F.txt});
+    const satdec::Ax25 a = f.k == "FSK" ? satdec::parseAx25(f.d.data(), f.d.size()) : satdec::Ax25{};
+    const size_t at = a.ok ? a.infoAt : 0;
+    int per = 16;                                                   // bytes por linea: los que quepan
+    while (per > 4 && textW((std::string("0000 ") + std::string(per * 3 + 2 + per, '0')).c_str(), mf) > d.w - 4) per -= 2;
+    for (const std::string& h : satdec::hexLines(f.d.data() + at, f.d.size() - at, per)) ls.push_back({"", h, col::MUTED, mf});
+    const int lh = std::max(lineH(F.txt), lineH(mf));
+    const int n = std::max(1, (d.h - y - lineH(F.lab)) / lh);
+    if (sfScroll >= (int)ls.size()) sfScroll = 0;
+    sfPerPage = n; sfTotal = (int)ls.size();
+    const int kw = SZ == Size::S ? 64 : 96;
+    for (int i = sfScroll; i < (int)ls.size() && i < sfScroll + n; i++, y += lh) {
+        const L& l = ls[i];
+        if (!l.a.empty()) { d.text(2, y, l.a, F.lab, col::MUTED); d.text(kw, y, l.b, l.f, l.c, LEFT, d.w - kw); }
+        else d.text(2, y, l.b, l.f, l.c, LEFT, d.w - 2);
+    }
+    const int pages = ((int)ls.size() + n - 1) / n, pg = sfScroll / n + 1;
+    d.text(d.w / 2, d.h - lineH(F.lab), pages > 1 ? fmt("%d / %d  -  tap: more", pg, pages) : std::string("tap: back to the list"), F.lab, col::MUTED, CENTER);
+}
+int satFrameScroll() {
+    if (sfScroll + sfPerPage < sfTotal) { sfScroll += sfPerPage; return 1; }
+    sfScroll = 0;
+    return -1;
+}
+
 static void pSat(const D& d, const Ctx& c, std::string& title, std::string& right) {
     const proto::Sat& s = c.m->sat;
     const proto::SatRx& r = c.m->satRx;
     title = s.ok && !s.name.empty() ? s.name : "SATELLITE";
+    if (c.sub == 2) { right = "FRAMES"; pSatFrames(d, c); return; }
+    if (c.sub == 3) { right = "FRAME"; pSatFrame(d, c); return; }
     const int64_t now = c.ut;
     const bool up = s.ok && s.el > 0;
     right = !s.ok ? "" : up ? "IN VIEW" : s.aos && now && (int64_t)s.aos > now ? "AOS " + duration((int)(s.aos - now)) : "";
@@ -1760,7 +1856,8 @@ int subViews(int page, const Ctx& c) {
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return wxViewCount(c);
         case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
-        case P_SAT: case P_SSDV: return 2;                          // cielo / imagen y lo recibido / estado
+        case P_SAT: return c.m->info.capSatFr || !c.m->satFrames.empty() ? 3 : 2;   // cielo, lo recibido y las tramas (3 = una trama)
+        case P_SSDV: return 2;                                      // imagen y estado
         case P_CW: return c.key.supported && c.key.on ? 2 : 1;      // escucha del tracker y manipulador de la pantalla
         case P_NAVTEX: return 2;                                    // lista y texto (se cambia tocando un mensaje)
         default: return 1;

@@ -222,7 +222,7 @@ static void dotsDraw(lv_event_t* e) {
     fillCtx();
     const int nv = subViews(page, ctx);
     if (nv > 1)                                                     // vistas de la pagina: «1/3» a la izquierda
-        d.text(pad, (d.h - lineH(F.lab)) / 2, std::to_string(sub + 1) + "/" + std::to_string(nv), F.lab, col::MUTED);
+        d.text(pad, (d.h - lineH(F.lab)) / 2, std::to_string(std::min(sub + 1, nv)) + "/" + std::to_string(nv), F.lab, col::MUTED);   // la trama / el texto abierto cuenta como la ultima vista
     const int own = board::batteryPct();                            // bateria de la propia pantalla a la derecha
     if (own >= 0) {
         const int bh = d.h * 3 / 5 < 8 ? 8 : d.h * 3 / 5;
@@ -612,6 +612,19 @@ static void onAreaClick(lv_event_t* e) {
     }
     if (page == P_ROT && M->view.rsrc >= 0) { if (!menu) buildRotorMenu(); return; }
     fillCtx();
+    if (page == P_SAT && sub >= 2) {                                // tramas: abre una; trama: sigue y al final vuelve a la lista
+        if (sub == 2) {
+            lv_point_t pt;
+            lv_indev_get_point(in, &pt);
+            lv_area_t a;
+            lv_obj_get_coords(area, &a);
+            const int row = satFrameRowAt(ctx, pt.y - a.y1);
+            if (row >= 0) { satFrameOpen(row); sub = 3; }
+            else sub = 0;
+        } else if (satFrameScroll() < 0) sub = 2;
+        redraw();
+        return;
+    }
     if (page == P_NAVTEX) {                                         // lista: abre el mensaje; texto: sigue y al final vuelve
         if (sub == 0) {
             lv_point_t pt;
@@ -829,6 +842,16 @@ void update() {
         const bool enter = page != polled;
         polled = page;
         auto every = [&](uint32_t ms) { if (enter || now - pollMs >= ms) { pollMs = now; return true; } return false; };
+        // tramas enteras del satelite (satfr): en cualquier pagina, una detras de otra hasta la ultima del tracker (guarda 12)
+        if (M->info.capSatFr) {
+            static uint32_t frMs = 0, frAsked = 0;
+            const uint32_t have = M->satFrames.empty() ? 0 : M->satFrames.back().n;
+            const bool behind = M->satFrLast > have;
+            if ((page == P_SAT && enter) || (behind && (have + 1 != frAsked || now - frMs > 1500))) {
+                frAsked = have + 1; frMs = now;
+                trk::send(proto::cmdSatFr(have + 1));
+            }
+        }
         if (page == P_SAT && every(10000)) trk::send(proto::cmdSimple("sat"));          // en el modo SAT tambien llega solo cada 2 s
         else if (page == P_DAP && every(30000)) trk::send(proto::cmdSimple("dapnet"));
         else if (page == P_FM && every(5000)) trk::send(proto::cmdSimple("fm"));

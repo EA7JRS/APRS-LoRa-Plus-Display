@@ -30,6 +30,7 @@ struct Info {
     int mode = 0;
     bool capOta = false, capRotor = false, capNmea = false, capCw = false, capDapnet = false, capRkey = false, capGpsaid = false;
     bool capM17 = false, capFm = false, capSatFav = false, capSatFm = false, capWxnet = false, capAis = false, capNetreq = false;
+    bool capSatFr = false;                  // tramas enteras del modo SAT (satfr)
     int capView = 0;                        // orden "view" (datos de las paginas para dibujarlas aqui)
     std::string radio = "lora", bcast = "none";
     int satMax = 64000;
@@ -105,7 +106,9 @@ struct Sat {
 };
 struct SatEntry { int i = 0, id = 0, t = 0, b = 0; std::string name, c; bool fav = false, in = true; };
 struct SatTx { int i = 0, b = 0; std::string m, d, rx, tx; uint32_t up = 0, dn = 0, rxd = 0, txd = 0; float tone = 0; bool aprs = false; };
-struct SatRx { bool on = false; std::string k; uint32_t f = 0; int dop = 0, fine = 0, rssi = 0, n = 0, tx = 0; std::vector<std::string> lines; };
+struct SatRx { bool on = false; std::string k; uint32_t f = 0; int dop = 0, fine = 0, rssi = 0, n = 0, tx = 0; uint32_t fs = 0; std::vector<std::string> lines; };
+// trama entera recibida del satelite (orden / evento satfr): AX.25 sin FCS (FSK) o el paquete LoRa
+struct SatFrame { uint32_t n = 0, t = 0, f = 0, sat = 0; int rssi = 0, snr = 0; std::string k; std::vector<uint8_t> d; };
 
 struct Rot {
     bool ok = false, trk = false, mob = false, hasAct = false;
@@ -219,6 +222,9 @@ struct Model {
     int satListTot = 0, satListSel = -1;
     std::vector<SatTx> satTxs;
     SatRx satRx;
+    std::vector<SatFrame> satFrames;        // las ultimas tramas enteras (la mas nueva al final, como mucho 40)
+    uint32_t satFrLast = 0;                 // ultima que tiene el tracker (fs de satrx / last de satfr)
+    uint32_t satFrRev = 0;                  // cambia con cada trama nueva
     Rot rot;
     Targets targets;
     Screen screen;
@@ -290,7 +296,8 @@ std::string cmdSimple(const char* c);
 std::string cmdSub(int sensorsSec, int gnssSec, int skySec = 0);
 std::string cmdHeard(int from, int cnt);
 std::string cmdAisList(int from, int cnt);
-std::string cmdSsdvRx(bool info, uint32_t off = 0);   // ultima imagen SSDV recibida: info o trozo desde off
+std::string cmdSsdvRx(bool info, uint32_t off = 0);
+std::string cmdSatFr(uint32_t from);                 // trama entera del satelite: la primera con numero >= from   // ultima imagen SSDV recibida: info o trozo desde off
 bool base64Decode(const char* in, std::vector<uint8_t>& out);   // anade lo decodificado a out; false si hay caracteres malos
 std::string cmdMsgs(int from, int cnt);
 std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack);

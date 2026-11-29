@@ -105,6 +105,9 @@ int aprsCount(const Ctx& c);                                               // es
 int navtexRowAt(const Ctx& c, int y);                                      // fila de la lista NAVTEX tocada (-1 = ninguna)
 int navtexScroll(const Ctx& c, int dir);                                   // detalle: siguiente trozo del texto; -1 = se acabo (vuelve a la lista)
 void navtexOpen(int index);                                                // detalle de ese mensaje desde el principio
+int satFrameRowAt(const Ctx& c, int y);                                    // SATELLITE, tramas: fila tocada
+void satFrameOpen(int index);                                              // abre esa trama (0 = la mas nueva)
+int satFrameScroll();                                                      // trama: pagina siguiente; -1 = se acabo
 int listRowAt(int y);                                                       // STATIONS: fila tocada
 void setLastIndex(int i);                                                   // LAST APRS: estacion a la vista
 bool ownPos(const proto::Model& m, double& lat, double& lon);

@@ -110,7 +110,7 @@ bool applyEvent(Model& m, const char* text) {
         JsonObjectConst c = d["caps"];
         i.capOta = c["ota"] | false; i.capRotor = c["rotor"] | false; i.capNmea = c["nmea"] | false; i.capCw = c["cw"] | false;
         i.capDapnet = c["dapnet"] | false; i.capRkey = c["rkey"] | false; i.capGpsaid = c["gpsaid"] | false; i.capM17 = c["m17"] | false;
-        i.capFm = c["fm"] | false; i.capSatFav = c["satFav"] | false; i.capSatFm = c["satFm"] | false; i.capWxnet = c["wxnet"] | false;
+        i.capFm = c["fm"] | false; i.capSatFav = c["satFav"] | false; i.capSatFm = c["satFm"] | false; i.capSatFr = c["satfr"] | false; i.capWxnet = c["wxnet"] | false;
         i.capAis = c["ais"] | false; i.capNetreq = c["netreq"] | false; i.capView = c["view"] | 0;
         i.radio = S(c["radio"], "lora"); i.bcast = S(c["bcast"], "none"); i.satMax = c["satMax"] | 64000;
         for (JsonObjectConst o : d["modes"].as<JsonArrayConst>()) { i.modeIds.push_back(o["m"] | 0); i.modeNames.push_back(S(o["n"])); }
@@ -217,6 +217,8 @@ bool applyEvent(Model& m, const char* text) {
         if (r.on) {
             r.k = S(d["k"], r.k.c_str()); r.f = d["f"] | r.f; r.dop = d["dop"] | r.dop; r.fine = d["fine"] | r.fine; r.rssi = d["rssi"] | r.rssi;
             r.n = d["n"] | r.n; r.tx = d["tx"] | r.tx;
+            r.fs = d["fs"] | r.fs;
+            if (r.fs > m.satFrLast) m.satFrLast = r.fs;
             std::string t = S(d["txt"]);
             if (!t.empty()) { r.lines.push_back(t); if (r.lines.size() > 30) r.lines.erase(r.lines.begin()); }
         }
@@ -294,6 +296,23 @@ bool applyEvent(Model& m, const char* text) {
         Ssdv& v = m.ssdv;
         v.ok = true; v.on = d["on"] | false; v.busy = d["busy"] | false; v.up = d["up"] | false;
         v.tot = d["tot"] | 0; v.sent = d["sent"] | 0; v.rxi = d["rxi"] | 0; v.rxp = d["rxp"] | 0; v.st = S(d["st"]);
+    } else if (!strcmp(e, "satfr")) {
+        const uint32_t last = d["last"] | 0u;
+        if (last < m.satFrLast && !m.satFrames.empty() && last < m.satFrames.back().n) m.satFrames.clear();   // el tracker se reinicio
+        m.satFrLast = last;
+        if (has(d["d"])) {
+            SatFrame f;
+            f.n = d["n"] | 0u; f.t = d["t"] | 0u; f.f = d["f"] | 0u; f.sat = d["sat"] | 0u;
+            f.rssi = d["r"] | 0; f.snr = d["s"] | 0; f.k = S(d["k"]);
+            base64Decode(d["d"] | "", f.d);
+            bool dup = false;
+            for (const SatFrame& x : m.satFrames) if (x.n == f.n) dup = true;
+            if (!dup && f.n && !f.d.empty()) {
+                m.satFrames.push_back(std::move(f));
+                if (m.satFrames.size() > 40) m.satFrames.erase(m.satFrames.begin());
+                m.satFrRev++;
+            }
+        }
     } else if (!strcmp(e, "ssdvrx")) {
         SsdvImg& g = m.ssdvImg;
         if (has(d["have"])) {                               // info: una imagen nueva (otro tamano) empieza de cero
@@ -416,6 +435,10 @@ std::string Cmd::str() const { return line(*(JsonDocument*)doc_); }
 std::string cmdSimple(const char* c) { JsonDocument d; d["c"] = c; return line(d); }
 std::string cmdSub(int s, int g, int k) { JsonDocument d; d["c"] = "sub"; d["sensors"] = s; d["gnss"] = g; if (k) d["sky"] = k; return line(d); }
 std::string cmdHeard(int from, int cnt) { JsonDocument d; d["c"] = "heard"; d["from"] = from; d["cnt"] = cnt; return line(d); }
+std::string cmdSatFr(uint32_t from) {
+    JsonDocument d; d["c"] = "satfr"; d["n"] = from;
+    return line(d);
+}
 std::string cmdSsdvRx(bool info, uint32_t off) {
     JsonDocument d; d["c"] = "ssdvrx"; d["s"] = info ? "info" : "get";
     if (!info) d["off"] = off;

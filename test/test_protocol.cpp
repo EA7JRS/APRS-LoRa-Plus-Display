@@ -184,6 +184,15 @@ int main() {
     }
     {   // SSDV: estado e imagen por trozos en base64
         proto::Model sm;
+        // tramas enteras del modo SAT
+        CHECK(proto::applyEvent(sm, R"({"e":"satrx","on":true,"k":"FSK","f":437425310,"n":3,"fs":3})") && sm.satFrLast == 3 && sm.satRx.fs == 3);
+        CHECK(proto::applyEvent(sm, R"({"e":"satfr","last":3,"n":2,"k":"FSK","t":1796000123,"r":-104,"f":437425310,"sat":43017,"d":"/9g="})"));
+        CHECK(sm.satFrames.size() == 1 && sm.satFrames[0].n == 2 && sm.satFrames[0].sat == 43017 && sm.satFrames[0].d.size() == 2 && sm.satFrames[0].d[0] == 0xFF);
+        CHECK(sm.satFrames[0].t == 1796000123u && sm.satFrames[0].rssi == -104 && sm.satFrames[0].k == "FSK" && sm.satFrRev == 1);
+        CHECK(proto::applyEvent(sm, R"({"e":"satfr","last":3,"n":2,"k":"FSK","d":"/9g="})") && sm.satFrames.size() == 1);    // repetida
+        CHECK(proto::applyEvent(sm, R"({"e":"satfr","last":3})") && sm.satFrames.size() == 1 && sm.satFrLast == 3);
+        CHECK(proto::applyEvent(sm, R"({"e":"satfr","last":1,"n":1,"k":"LoRa","s":7,"d":"SGk="})") && sm.satFrames.size() == 1 && sm.satFrames[0].n == 1 && sm.satFrames[0].snr == 7);   // reinicio
+        CHECK(proto::cmdSatFr(4) == "{\"c\":\"satfr\",\"n\":4}\n");
         CHECK(proto::applyEvent(sm, R"({"e":"ssdv","on":true,"busy":false,"tot":40,"sent":12,"rxi":2,"rxp":77,"up":false,"st":"RX"})"));
         CHECK(sm.ssdv.ok && sm.ssdv.on && sm.ssdv.sent == 12 && sm.ssdv.rxi == 2 && sm.ssdv.st == "RX");
         CHECK(proto::applyEvent(sm, R"({"e":"ssdvrx","have":true,"len":5})") && sm.ssdvImg.have && sm.ssdvImg.len == 5);
