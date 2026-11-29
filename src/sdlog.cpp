@@ -41,7 +41,7 @@ static bool mount() {
     fsys = &SD;
     st.freeMb = (uint32_t)((SD.totalBytes() - SD.usedBytes()) / 1048576ULL);
 #else
-#if defined(BOARD_LCD35)
+#if defined(BOARD_LCD35B)
     SD_MMC.setPins(11, 10, 9);
 #elif defined(BOARD_LCD28B)
     SD_MMC.setPins(2, 1, 42);

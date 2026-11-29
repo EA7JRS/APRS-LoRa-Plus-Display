@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * APRS LoRa+ Display: pantalla tactil (Waveshare ESP32-S3-Touch-LCD-7B, -3.5/3.5-C, -2.8B o -1.69) que se conecta por BLE
+ * APRS LoRa+ Display: pantalla tactil (Waveshare ESP32-S3-Touch-LCD-7B, -3.5B/3.5B-C, -2.8B o -1.69) que se conecta por BLE
  * al tracker APRS LoRa+. La placa la elige el entorno de PlatformIO (src/board.h).
  */
 #include <Arduino.h>
@@ -121,9 +121,16 @@ static void clockLoop() {
 #endif
 }
 
-static void flush(lv_display_t*, const lv_area_t* a, uint8_t* px) {
+static void flush(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
     if (board::swapBytes()) lv_draw_rgb565_swap(px, (uint32_t)lv_area_get_width(a) * lv_area_get_height(a));
+#ifdef BOARD_FRAME_PUSH
+    const bool last = lv_display_flush_is_last(d);     // antes de draw(): draw() da el buffer por terminado
     board::draw(a->x1, a->y1, a->x2, a->y2, px);
+    if (last) board::frameEnd();
+#else
+    (void)d;
+    board::draw(a->x1, a->y1, a->x2, a->y2, px);
+#endif
 }
 
 static void readTouch(lv_indev_t*, lv_indev_data_t* data) {
@@ -194,10 +201,10 @@ void setup() {
 
     snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
     watch::begin();
-    cwkey::begin();
-    satupd::begin(&model);
+    cwkey::begin();                                    // manipulador telegrafico en las patillas libres (placas pequenas)
+    satupd::begin(&model);                             // satelites del tracker al dia por la WiFi de la pantalla
     imu::begin();                                      // QMI8658 de las placas pequenas
-    sdlog::begin();                                    // registro en la microSD                             // satelites del tracker al dia por la WiFi de la pantalla                                    // manipulador telegrafico en las patillas libres (placas pequenas)
+    sdlog::begin();                                    // registro en la microSD
     trk::begin();
     memLog("bluetooth");
 #ifdef UI_RADIO
@@ -370,9 +377,9 @@ void loop() {
         } else sarFrom = 0;
 #endif
     }
-    snd::service();
+    snd::service();                                    // zumbador de la 2.8B (va por el bus I2C del tactil)
     imu::loop(model, trk::state() == trk::State::Linked);
-    cam::loop(model);                                  // subida de la foto de la camara (3.5-C) al tracker                                    // zumbador de la 2.8B (va por el bus I2C del tactil)
+    cam::loop(model);                                  // subida de la foto de la camara (3.5B-C) al tracker
     watch::loop();
     tscr::tick();
     lv_timer_handler();

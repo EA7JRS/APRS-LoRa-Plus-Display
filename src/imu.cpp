@@ -12,7 +12,7 @@
 #include "imu_core.h"
 #include "tracker_link.h"
 #include "watch.h"
-#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206)
+#if defined(BOARD_LCD35B) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206)
 #include "board_common.h"
 #define IMU_BOARD 1
 #endif

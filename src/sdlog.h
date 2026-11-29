@@ -6,7 +6,7 @@
  * una linea por cosa: "AAAA-MM-DD hh:mm:ss <tipo> <datos>" (hora UTC de la pantalla). Del tracker, sus eventos tal cual (JSON):
  * mensajes (msg), tramas de satelite (satfr), DAPNET, avisos oficiales, EAI / SOS y lo que decodifica la escucha CW; de la red
  * propia, los mensajes NAVTEX. Lo escribe una tarea aparte para que la pantalla no espere a la tarjeta.
- * Tarjeta por SD_MMC de 1 bit en las placas pequenas (3.5: CLK 11, CMD 10, D0 9; 2.8B: CLK 2, CMD 1, D0 42, alimentacion por el
+ * Tarjeta por SD_MMC de 1 bit en las placas pequenas (3.5B: CLK 11, CMD 10, D0 9; 2.8B: CLK 2, CMD 1, D0 42, alimentacion por el
  * P3 del TCA9554; AMOLED: CLK 2, CMD 1, D0 3) y por SPI en las de 7" (SCK 12, MISO 13, MOSI 11, CS por el expansor). La 1.69
  * no tiene ranura; en las v2 (UI_RADIO) la tarjeta es del mapa. Preferences "display": sdLog (de serie, si hay tarjeta).
  */

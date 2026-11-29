@@ -7,25 +7,25 @@
  * en GPIO46. Vibrador en GPIO18 (el firmware de fabrica de Waveshare lo usa; la wiki no lo cita: si no lo lleva, no pasa
  * nada). Una tarea toca las melodias de una cola; el amplificador se apaga a los 300 ms sin sonido.
  * Zumbador pasivo de la LCD-1.69 en GPIO42 (LEDC; Waveshare pide dejarlo abajo: si no, se calienta el LDO).
- * Altavoz de la 3.5 / 3.5-C: el mismo ES8311 con I2S MCLK 12, BCLK 13, LRCK 15, DOUT 16, DIN 14 (esp_es8311_port.cpp del
- * firmware de fabrica de Waveshare; sin patilla del amplificador: pa_pin NC). El AXP2101 enciende sus LDO en board_lcd35.cpp.
+ * Altavoz de la 3.5B / 3.5B-C: el mismo ES8311 con I2S MCLK 44, BCLK 13, LRCK 15, DOUT 16, DIN 14 (bsp_es8311.c del
+ * firmware de fabrica de Waveshare; sin patilla del amplificador: pa_pin NC). El AXP2101 enciende sus LDO en board_lcd35b.cpp.
  * Zumbador de la 2.8B (P7 del TCA9554): solo encendido / apagado; las notas se tocan desde loop() con service() porque el
  * expansor comparte el bus I2C con el tactil.
- * Tono local del manipulador (sidetone()): seno con rampa de 4 ms en la AMOLED y la 3.5 (escrito al ritmo real para que el
+ * Tono local del manipulador (sidetone()): seno con rampa de 4 ms en la AMOLED y la 3.5B (escrito al ritmo real para que el
  * DMA del I2S no acumule retraso) y onda cuadrada en el zumbador; mientras se manipula no suenan las melodias.
  */
 #include "sound.h"
 #include <Arduino.h>
 #include <vector>
 #include <string>
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35) || defined(BOARD_LCD28B)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35B) || defined(BOARD_LCD28B)
 #include <Preferences.h>
 #endif
 #if defined(BOARD_LCD28B)
 #include <deque>
 #include "board.h"
 #endif
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35B)
 #include <cmath>
 #include <Wire.h>
 #include <ESP_I2S.h>
@@ -42,11 +42,11 @@ static volatile int sideHz = 700;
 [[maybe_unused]] static bool sideSession() { return sideKey || (int32_t)(sideUntil - millis()) > 0; }
 constexpr uint8_t SIDE_WAKE = 0xFF;                               // en la cola: despierta la tarea para el tono local
 
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD35B)
 #if defined(BOARD_AMOLED206)
 constexpr int PIN_MCLK = 16, PIN_BCLK = 41, PIN_LRCK = 45, PIN_DOUT = 40, PIN_DIN = 42, PIN_PA = 46, PIN_VIB = 18;
 #else
-constexpr int PIN_MCLK = 12, PIN_BCLK = 13, PIN_LRCK = 15, PIN_DOUT = 16, PIN_DIN = 14, PIN_PA = -1, PIN_VIB = -1;
+constexpr int PIN_MCLK = 44, PIN_BCLK = 13, PIN_LRCK = 15, PIN_DOUT = 16, PIN_DIN = 14, PIN_PA = -1, PIN_VIB = -1;
 #endif
 static void paSet(bool on) { if (PIN_PA >= 0) digitalWrite(PIN_PA, on ? HIGH : LOW); }
 static void vibSet(bool on) { if (PIN_VIB >= 0) digitalWrite(PIN_VIB, on ? HIGH : LOW); }
@@ -341,7 +341,7 @@ int sidetoneHz() { return sideHz; }
 int mode() { return sMode; }
 void setMode(int m) {
     sMode = m < 0 ? 0 : m > 2 ? 2 : m;
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35) || defined(BOARD_LCD28B)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35B) || defined(BOARD_LCD28B)
     Preferences p; p.begin("display", false); p.putInt("snd", sMode); p.end();
 #endif
 }

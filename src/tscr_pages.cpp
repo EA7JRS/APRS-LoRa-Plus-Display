@@ -192,7 +192,7 @@ static void pLast(const D& d, const Ctx& c, std::string& title, std::string& rig
     const bool me = ownPos(m, la, lo), brg = me && s.hasPos;
     const double km = brg ? proto::distanceKm(la, lo, s.lat, s.lon) : 0, b = brg ? proto::bearingDeg(la, lo, s.lat, s.lon) : 0;
     Rows r(d, 0, sym + 14, d.w, labelW());
-    const int dialR = SZ == Size::M ? (d.h - (sym + 14)) / 2 - 4 : 0;  // 3.5: a la derecha; 2.8B: debajo de las filas
+    const int dialR = SZ == Size::M ? (d.h - (sym + 14)) / 2 - 4 : 0;  // 3.5B: a la derecha; 2.8B: debajo de las filas
     if (dialR > 20) r.w = d.w - 2 * dialR - 12;
     if (c.sub == 0) {
         if (!s.hasPos) r.row("POS", "No position", col::MUTED);
@@ -1135,7 +1135,7 @@ static void pKey(const D& d, const Ctx& c, std::string& title, std::string& righ
         }
     }
     // abajo: patillas y ayuda
-    d.text(0, bottom + 2, fmt("Dot GPIO%d  Dash GPIO%d", k.pinDit, k.pinDah), F.lab, col::MUTED);
+    d.text(0, bottom + 2, k.pinDah >= 0 ? fmt("Dot GPIO%d  Dash GPIO%d", k.pinDit, k.pinDah) : fmt("Key GPIO%d", k.pinDit), F.lab, col::MUTED);
     d.text(d.w, bottom + 2, "OK > Key", F.lab, col::MUTED, RIGHT);
 }
 
@@ -1229,7 +1229,7 @@ static std::vector<uint16_t> ssdvPx;
 static lv_image_dsc_t ssdvDsc;
 static int ssdvRev = -1, ssdvFullW = 0, ssdvFullH = 0;
 static bool ssdvBad = false;
-// la foto de la camara de la 3.5-C, decodificada una vez por foto
+// la foto de la camara de la 3.5B-C, decodificada una vez por foto
 static std::vector<uint16_t> camPx;
 static lv_image_dsc_t camDsc;
 static uint32_t camShown = 0;
@@ -1894,7 +1894,7 @@ int subViews(int page, const Ctx& c) {
         case P_WX: return wxViewCount(c);
         case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
         case P_SAT: return c.m->info.capSatFr || !c.m->satFrames.empty() ? 3 : 2;   // cielo, lo recibido y las tramas (3 = una trama)
-        case P_SSDV: return c.camOk ? 3 : 2;                        // imagen, estado y la foto de la camara (3.5-C)
+        case P_SSDV: return c.camOk ? 3 : 2;                        // imagen, estado y la foto de la camara (3.5B-C)
         case P_CW: return c.key.supported && c.key.on ? 2 : 1;      // escucha del tracker y manipulador de la pantalla
         case P_NAVTEX: return 2;                                    // lista y texto (se cambia tocando un mensaje)
         default: return 1;

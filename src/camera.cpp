@@ -2,12 +2,12 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Camara OV5640 de la 3.5-C (ver camera.h).
+ * Camara OV5640 de la 3.5B-C (ver camera.h).
  */
 #include "camera.h"
 #include <Arduino.h>
 #include "tracker_link.h"
-#if defined(BOARD_LCD35)
+#if defined(BOARD_LCD35B)
 #include "esp_camera.h"
 #endif
 
@@ -34,7 +34,7 @@ std::string base64(const uint8_t* d, size_t n) {
     return o;
 }
 
-#if defined(BOARD_LCD35)
+#if defined(BOARD_LCD35B)
 static bool started = false, failed = false;
 bool available() { return true; }
 
@@ -59,7 +59,7 @@ static bool start() {
     if (e != ESP_OK) {
         failed = true;
         char b[64];
-        snprintf(b, sizeof b, "No camera (error 0x%x): only the 3.5-C has it", (unsigned)e);
+        snprintf(b, sizeof b, "No camera (error 0x%x): only the 3.5B-C has it", (unsigned)e);
         st.text = b;
         Serial.printf("[cam] %s\n", b);
         return false;

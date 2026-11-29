@@ -18,7 +18,10 @@
 
 namespace cwkey {
 
-#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206)
+#if defined(BOARD_LCD35B)
+constexpr int DEF_DIT = 43, DEF_DAH = -1;          // el GPIO44 es el MCLK del ES8311: solo el TXD del UART0 (vertical o punto)
+constexpr bool SUPPORTED = true;
+#elif defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206)
 constexpr int DEF_DIT = 44, DEF_DAH = 43;          // pads del UART0 (RXD / TXD): la consola de estas placas va por el USB nativo
 constexpr bool SUPPORTED = true;
 #else

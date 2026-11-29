@@ -18,7 +18,7 @@ Reloj OpenHamClock: [HAMCLOCK.md](HAMCLOCK.md).
 | `waveshare_lcd7b_hamclock` | ESP32-S3-Touch-LCD-7B | Reloj OpenHamClock ([HAMCLOCK.md](HAMCLOCK.md)) |
 | `waveshare_lcd7` | ESP32-S3-Touch-LCD-7, sin B, rev 1.2 (800×480) | Pestañas |
 | `waveshare_lcd7_v2` | ESP32-S3-Touch-LCD-7, sin B | Tipo emisora, a escala |
-| `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 y 3.5-C (480×320) | Pestañas |
+| `waveshare_lcd35b` | ESP32-S3-Touch-LCD-3.5B y 3.5B-C (480×320) | Pestañas |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B (480×640) | Pestañas |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 (240×280) | Pestañas (iconos) |
 | `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 (410×502, AMOLED) | Pantalla del tracker (de serie) y pestañas |
@@ -51,7 +51,7 @@ También se puede compilar con PlatformIO: `pio run -e <entorno> -t upload`.
 
 El tracker admite un solo equipo de control a la vez por BLE: si la app del móvil está unida, la pantalla espera.
 
-## 4. Interfaz con pestañas (7B, LCD-7, 3.5, 2.8B, 1.69)
+## 4. Interfaz con pestañas (7B, LCD-7, 3.5B, 2.8B, 1.69)
 
 En las pantallas grandes las pestañas llevan texto a la izquierda; en las pequeñas son iconos y las tablas tienen menos columnas.
 
@@ -62,12 +62,12 @@ En las pantallas grandes las pestañas llevan texto a la izquierda; en las peque
 | **Messages** | Mensajes APRS del tracker y envío con el teclado táctil |
 | **Sensors** | Batería, temperatura, humedad, presión, QNH, altitud barométrica, rumbo; viento con Beaufort; tarjetas *Official alerts* y *Space weather* |
 | **SAT / Rotor** | Satélite en curso (azimut, elevación, distancia) y objetivo del rotor del tracker |
-| **Mirror** / **Tracker** | Espejo de la pantalla del tracker; en la 3.5, 2.8B, 1.69 y AMOLED 2.06 se llama *Tracker* y abre la pantalla del tracker (apartado 4.1) |
+| **Mirror** / **Tracker** | Espejo de la pantalla del tracker; en la 3.5B, 2.8B, 1.69 y AMOLED 2.06 se llama *Tracker* y abre la pantalla del tracker (apartado 4.1) |
 | **DAPNET** | Avisos recibidos por el tracker en modo DAPNET |
 | **Network** | Red local del barco, internet y avisos (apartado 6) |
 | **Settings** | PIN y dirección del tracker, olvidar emparejamiento, luz de fondo, paleta (*Theme*: la de la app o la del rotor, se aplica al reiniciar) y *Link > Clock* (hora UTC y de dónde sale) |
 
-### 4.1 Pantalla del tracker (3.5, 2.8B, 1.69 y AMOLED 2.06)
+### 4.1 Pantalla del tracker (3.5B, 2.8B, 1.69 y AMOLED 2.06)
 
 En la cabecera, tras la batería del tracker, **dos luces** con las reglas de la app: la de la **radio** (roja emitiendo, verde al oír un paquete) y la de **avisos** (ámbar 1 s cada 5 s con mensajes sin leer; roja parpadeando con una emergencia, con aro blanco si lleva el destello). El título va siempre centrado; en la 1.69 la batería es solo el icono.
 
@@ -76,9 +76,9 @@ Las páginas del tracker, dibujadas por la propia pantalla a su resolución y en
 - **Hora**: su reloj PCF85063, corregido con el GPS del tracker o con NTP si tiene WiFi.
 - **Sol, luna, locator, distancias y rumbos**: los calcula ella.
 - **Tiempo de internet o de la red local, avisos y tiempo espacial**: los de su pestaña Network, si el tracker no los tiene.
-- **Su propia batería**: abajo a la derecha (3.5 y 1.69).
+- **Su propia batería**: abajo a la derecha (3.5B y 1.69).
 
-En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*. Se recuerda la última elección.
+En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5B, con la pestaña *Tracker*. Se recuerda la última elección.
 
 | Gesto | Qué hace |
 |---|---|
@@ -105,14 +105,14 @@ En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*
 **Páginas de los modos del tracker** dibujadas aquí con sus datos:
 - **SATELLITE**: el cielo con el satélite (grados en la corona, anillos de 30° y 60°) y en las esquinas elevación, acimut, distancia con la velocidad radial y la cuenta hasta AOS / LOS; tocar = **lo recibido del satélite** (telemetría y paquetes del receptor con Doppler: modo, frecuencia, nivel y cada texto); tocar otra vez = **FRAMES**, las tramas enteras (con el tracker de la rama `pantalla-remota`, orden `satfr`; la pantalla guarda las 40 últimas): hora, origen y destino, decodificador y nivel. Tocar una la abre: cabecera AX.25, telemetría decodificada (de momento la telemetría APRS `T#`; los decodificadores de cada satélite se añaden en `src/satdec.cpp`), texto y volcado hexadecimal, por páginas. OK > *Satellite data (WiFi)*: la pantalla baja la lista de satélites (`sats_all.txt`, la misma de la app y de la Raspberry del rotor: TLE de CelesTrak y transmisores de SatNOGS) con su WiFi, se queda con los grupos elegidos y los favoritos del tracker hasta lo que le cabe y se la sube por BLE; *Update now*, grupos y automático (cuando los TLE del tracker tengan más de 2, 3 o 7 días; nunca durante una escucha). También contesta a *Update data* del menú SAT del tracker. En la 7B v2, pestaña DATA de la pantalla Satellites.
 - **DAPNET**: los avisos recibidos (RIC, hace cuánto, nivel y texto; los propios en ámbar, los erróneos en rojo).
-- **MORSE**: el **decodificador CW** del tracker (texto, nivel con SNR, WPM y frecuencia); OK > *Listen CW: start / stop*. Segunda vista, **MORSE KEY**: el manipulador de la pantalla (3.5, 2.8B, 1.69, AMOLED 2.06): palas o manipulador vertical a masa en GPIO44 (punto) y GPIO43 (raya). Al manipular pasa sola a esa vista: luz de la línea, modo, a dónde va (al tracker en modo MORSE, o solo el tono local) y lo manipulado ya decodificado, con la letra en curso en ámbar. OK > *Key*: encender / apagar, vertical / iámbico A / iámbico B, velocidad, tono local (600, 700, 800 Hz o nada; AMOLED y 1.69) e invertir palas. Para que el tracker emita hay que tener activada la emisión del manipulador en su WebUI (CW); si no, solo suena en él.
+- **MORSE**: el **decodificador CW** del tracker (texto, nivel con SNR, WPM y frecuencia); OK > *Listen CW: start / stop*. Segunda vista, **MORSE KEY**: el manipulador de la pantalla (3.5B, 2.8B, 1.69, AMOLED 2.06): palas o manipulador vertical a masa en GPIO44 (punto) y GPIO43 (raya); en la 3.5B solo GPIO43 de serie (el 44 es el del altavoz; otra patilla para la raya con `KEY PINS` por la consola USB). Al manipular pasa sola a esa vista: luz de la línea, modo, a dónde va (al tracker en modo MORSE, o solo el tono local) y lo manipulado ya decodificado, con la letra en curso en ámbar. OK > *Key*: encender / apagar, vertical / iámbico A / iámbico B, velocidad, tono local (600, 700, 800 Hz o nada; AMOLED, 3.5B y 1.69) e invertir palas. Para que el tracker emita hay que tener activada la emisión del manipulador en su WebUI (CW); si no, solo suena en él.
 - **FM** (T-TWR): frecuencia, memoria, desplazamiento, tono, potencia, S-metro, satélite y ARTS.
 - **BROADCAST**: frecuencia, emisora RDS, RadioText, nivel, estéreo y volumen.
 - **SSDV**: **la última imagen recibida** (se baja del tracker por trozos y se ajusta a la pantalla); tocar = estado (emisión, recibidas, paquetes).
 
 **NAVTEX** (propia de la pantalla, tras WIND / TELEMETRY; sale con mensajes): los mensajes que llegan por la red propia en sentencias NRX desde el receptor **Navtex** de EA7JRS, el plotter o la app APRS LoRa+ (pestaña Network: el UDP de la pantalla como destino UDP de Navtex, o su servidor TCP como servidor NMEA). Lista con la franja del color del asunto (D rojo: búsqueda y salvamento; A, B, L ámbar; E cian); tocar uno abre su texto, que se pasa tocando (ZCZC / NNNN atenuados, la zona de cada línea —«STRAIT:»— en cian y los avisos de temporal en ámbar). Con un mensaje D o la alarma `ALR` de Navtex: franja roja, alarma sonora (AMOLED 2.06) y **OK > Acknowledge SAR alarm** (manda `ACK,003` al servidor TCP de Navtex). Los mensajes no se borran a mano (OMI MSC.508(105)).
 
-**Periféricos** (sin probar en las placas; tabla en `docs/HARDWARE.md`): la 3.5 suena por su altavoz y la 2.8B por su zumbador, como la AMOLED y la 1.69; BOOT y PWR funcionan también en la 3.5 y la 1.69 (y BOOT en la 2.8B); batería de la 2.8B y de la 7B; OK > *Display options*: levantar para encender (AMOLED, 1.69), inclinación al rotor del tracker (`att`), nivel, y registro en la microSD (`/aprslora`, un archivo por día). En la 3.5-C, página SSDV: OK > *Camera: take a photo*, *Send photo to tracker* y *Transmit it (SSDV)*. En la 7B y la LCD-7, Network > *Boat bus*: NMEA 2000 por el CAN y NMEA 0183 / AIS por el RS485.
+**Periféricos** (sin probar en las placas; tabla en `docs/HARDWARE.md`): la 3.5B suena por su altavoz y la 2.8B por su zumbador, como la AMOLED y la 1.69; BOOT y PWR funcionan también en la 3.5B y la 1.69 (y BOOT en la 2.8B); batería de la 2.8B y de la 7B; OK > *Display options*: levantar para encender (AMOLED, 1.69), inclinación al rotor del tracker (`att`), nivel, y registro en la microSD (`/aprslora`, un archivo por día). En la 3.5B-C, página SSDV: OK > *Camera: take a photo*, *Send photo to tracker* y *Transmit it (SSDV)*. En la 7B y la LCD-7, Network > *Boat bus*: NMEA 2000 por el CAN y NMEA 0183 / AIS por el RS485.
 
 **AMOLED 2.06 (tipo reloj)**: toca los avisos con **los tonos del tracker** por su altavoz (mensaje nuevo, emergencia, cuenta atrás del SOS, grupo dentro / fuera, riesgo de abordaje, batería baja) y vibra con los importantes; OK > *Display sound* elige tonos del tracker, campanas APRS o nada, y el volumen. Botones: **BOOT** corto = página siguiente, largo = OK; **PWR** corto = calla la alarma de una emergencia o apaga / enciende la pantalla (mantenerlo 6 s apaga la placa). Un toque o un aviso enciende la pantalla.
 

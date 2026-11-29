@@ -25,10 +25,11 @@
 #endif
 #define BOARD_W 800
 #define BOARD_H 480
-#elif defined(BOARD_LCD35)        // Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C: 3,5", ST7796 SPI 320x480 en horizontal, FT6336
-#define BOARD_ENV "waveshare_lcd35"
+#elif defined(BOARD_LCD35B)       // Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C: 3,5", AXS15231B QSPI 320x480 en horizontal
+#define BOARD_ENV "waveshare_lcd35b"
 #define BOARD_W 480
 #define BOARD_H 320
+#define BOARD_FRAME_PUSH 1        // el panel solo admite la pantalla entera desde la fila 0: board::frameEnd() al acabar cada cuadro
 #elif defined(BOARD_LCD28B)       // Waveshare ESP32-S3-Touch-LCD-2.8B: 2,8", ST7701 RGB 480x640 en vertical, GT911
 #define BOARD_ENV "waveshare_lcd28b"
 #define BOARD_W 480
@@ -43,7 +44,7 @@
 #define BOARD_H 502
 #define BOARD_EVEN_AREAS 1        // el CO5300 quiere ventanas que empiecen en par y con ancho y alto pares
 #else
-#error "Falta la placa: -DBOARD_LCD7B, -DBOARD_LCD7, -DBOARD_LCD35, -DBOARD_LCD28B, -DBOARD_LCD169 o -DBOARD_AMOLED206 (ver platformio.ini)"
+#error "Falta la placa: -DBOARD_LCD7B, -DBOARD_LCD7, -DBOARD_LCD35B, -DBOARD_LCD28B, -DBOARD_LCD169 o -DBOARD_AMOLED206 (ver platformio.ini)"
 #endif
 
 namespace board {
@@ -63,6 +64,10 @@ bool swapBytes();
 // (al momento en los RGB; al acabar el DMA en los SPI).
 void setDrawDone(void (*cb)());
 void draw(int x1, int y1, int x2, int y2, void* pixels);
+#ifdef BOARD_FRAME_PUSH
+// 3.5B: draw() deja el rectangulo en una copia de la pantalla; esto manda al panel lo cambiado (desde la fila 0) al acabar el cuadro
+void frameEnd();
+#endif
 
 // Tactil: 1 = dedo puesto (x, y en pixeles de la pantalla), 0 = soltado, -1 = sin dato nuevo.
 int touch(int& x, int& y);
@@ -73,10 +78,10 @@ bool sdSelect(bool on);
 // Luz de fondo, 0..100 (0 = apagada). En la AMOLED, el brillo del panel.
 void setBacklight(int percent);
 
-// Reloj propio de la placa (PCF85063 en 0x51 de las 1.69, 2.8B, 3.5 y AMOLED 2.06): hora Unix UTC. false si no hay reloj o perdio la hora.
+// Reloj propio de la placa (PCF85063 en 0x51 de las 1.69, 2.8B, 3.5B y AMOLED 2.06): hora Unix UTC. false si no hay reloj o perdio la hora.
 bool rtcGet(int64_t& t);
 bool rtcSet(int64_t t);
-// Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5 y AMOLED 2.06: AXP2101). -1 = sin bateria o sin dato.
+// Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5B y AMOLED 2.06: AXP2101). -1 = sin bateria o sin dato.
 int batteryPct();
 bool charging();
 // Zumbador de solo encendido / apagado (2.8B: P7 del TCA9554); llamar solo desde loop() (bus I2C del tactil)

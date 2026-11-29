@@ -539,7 +539,7 @@ static void onCwListen(lv_event_t*) {
     closeMenu(nullptr);
 }
 
-// ---- camara de la 3.5-C (src/camera.*): foto, subida al tracker y emision SSDV
+// ---- camara de la 3.5B-C (src/camera.*): foto, subida al tracker y emision SSDV
 static void onCamShot(lv_event_t*) { closeMenu(nullptr); cam::capture(); sub = 2; redraw(); }   // la vista de la camara: la foto o el motivo
 static void onCamSend(lv_event_t*) { cam::upload(); closeMenu(nullptr); sub = 2; redraw(); }
 static void onCamTx(lv_event_t*) { trk::send(proto::Cmd("ssdvtx").text("s", "start").str()); closeMenu(nullptr); sub = 1; redraw(); }
@@ -660,7 +660,8 @@ static void buildKeyMenu() {
     menuButton(p, k.swap ? "Swap paddles: on" : "Swap paddles: off", k.on && k.mode != 0, onKeySwap, nullptr, k.swap ? col::AMBER : 0);
     menuButton(p, "Clear the text", !k.sent.empty(), onKeyClear, nullptr);
     static char pins[64];
-    snprintf(pins, sizeof pins, "Dot GPIO%d, dash GPIO%d, to GND", k.pinDit, k.pinDah);
+    if (k.pinDah >= 0) snprintf(pins, sizeof pins, "Dot GPIO%d, dash GPIO%d, to GND", k.pinDit, k.pinDah);
+    else snprintf(pins, sizeof pins, "Key or dot GPIO%d to GND (KEY PINS for a dash)", k.pinDit);
     sectionLabel(p, pins);
 }
 static void buildMenu() {
@@ -684,7 +685,7 @@ static void buildMenu() {
         snprintf(sb, sizeof sb, "Satellite data (WiFi)%s", st.phase == satupd::SEND ? ": sending" : satupd::busy() ? ": working" : "");
         menuButton(p, sb, true, onSatDataMenu, nullptr, col::CYAN);
     }
-    if (page == P_SSDV && cam::available()) {                       // camara de la 3.5-C
+    if (page == P_SSDV && cam::available()) {                       // camara de la 3.5B-C
         const cam::Status cs = cam::status();
         menuButton(p, "Camera: take a photo", cs.phase != cam::SENDING, onCamShot, nullptr, col::CYAN);
         menuButton(p, "Send photo to tracker", !cam::jpeg().empty() && cs.phase != cam::SENDING, onCamSend, nullptr, col::GREEN);

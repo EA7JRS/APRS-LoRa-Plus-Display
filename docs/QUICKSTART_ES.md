@@ -8,7 +8,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later. Versión **5.5.0**. Manual
 |---|---|
 | ESP32-S3-Touch-LCD-**7B** | `waveshare_lcd7b` (pestañas) o `waveshare_lcd7b_v2` (como la app) o `waveshare_lcd7b_hamclock` (reloj) |
 | ESP32-S3-Touch-LCD-**7** (sin B) | `waveshare_lcd7` (pestañas) o `waveshare_lcd7_v2` (como la app) |
-| ESP32-S3-Touch-LCD-3.5 / 3.5-C | `waveshare_lcd35` |
+| ESP32-S3-Touch-LCD-3.5B / 3.5B-C | `waveshare_lcd35b` |
 | ESP32-S3-Touch-LCD-2.8B | `waveshare_lcd28b` |
 | ESP32-S3-Touch-LCD-1.69 | `waveshare_lcd169` |
 | ESP32-S3-Touch-AMOLED-2.06 | `waveshare_amoled206` |
@@ -47,13 +47,13 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | Imagen SSDV, satélite, CW, DAPNET | — | SSDV, SATELLITE (tocar = recibido), MORSE, DAPNET |
 | NAVTEX | — | NAVTEX (NRX de Navtex por la red; OK = reconocer SAR) |
 | Opciones de la pantalla (IMU, microSD) | — | OK > Display options |
-| Cámara de la 3.5-C a SSDV | — | SSDV, OK > Camera |
+| Cámara de la 3.5B-C a SSDV | — | SSDV, OK > Camera |
 | NMEA 2000 y RS485 (7B, LCD-7) | Network > Boat bus | — |
 | TLE del tracker por la WiFi de la pantalla | — | SATELLITE, OK > Satellite data (WiFi); 7B v2: Satellites > DATA |
-| Manipulador telegráfico (3.5, 2.8B, 1.69, AMOLED) | — | Palas a GPIO44 (punto) / GPIO43 (raya) y GND; MORSE, OK > Key |
+| Manipulador telegráfico (3.5B, 2.8B, 1.69, AMOLED) | — | Palas a GPIO44 (punto) / GPIO43 (raya) y GND (3.5B: solo GPIO43); MORSE, OK > Key |
 | Sonido y botones (AMOLED 2.06) | — | OK > Display sound; BOOT = siguiente / OK, PWR = callar / pantalla |
 | Avisos oficiales | Sensors | [F] > WARNINGS |
 | Mapa | — | MAP |
-| Pantalla del tracker (3.5, 2.8B, 1.69) | Tracker (◀ ▶ páginas, OK menú y tema, tocar la página otra vista, la cabecera vuelve; mareas en CLOCK tras la luna) | — |
+| Pantalla del tracker (3.5B, 2.8B, 1.69) | Tracker (◀ ▶ páginas, OK menú y tema, tocar la página otra vista, la cabecera vuelve; mareas en CLOCK tras la luna) | — |
 
 Esfera del rotor: azul = posición, ámbar = objetivo, verde = rumbo del tracker en marcha, rojo = topes.

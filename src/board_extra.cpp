@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Reloj PCF85063 y bateria de las placas pequenas (1.69, 2.8B, 3.5, AMOLED 2.06) y bateria de la 7B (ADC del expansor).
+ * Reloj PCF85063 y bateria de las placas pequenas (1.69, 2.8B, 3.5B, AMOLED 2.06) y bateria de la 7B (ADC del expansor).
  * Sin verificar en las placas: registros sacados de la hoja del PCF85063A (NXP) y de la del AXP2101 (X-Powers).
  */
 #include "board.h"
@@ -16,7 +16,7 @@
 
 namespace board {
 
-#if defined(BOARD_LCD169) || defined(BOARD_LCD28B) || defined(BOARD_LCD35) || defined(BOARD_AMOLED206)
+#if defined(BOARD_LCD169) || defined(BOARD_LCD28B) || defined(BOARD_LCD35B) || defined(BOARD_AMOLED206)
 static const uint8_t RTC_ADDR = 0x51;
 
 static uint8_t bcd(uint8_t v) { return (uint8_t)((v / 10) << 4 | (v % 10)); }
@@ -68,7 +68,7 @@ bool rtcGet(int64_t&) { return false; }
 bool rtcSet(int64_t) { return false; }
 #endif
 
-#if defined(BOARD_LCD35) || defined(BOARD_AMOLED206)
+#if defined(BOARD_LCD35B) || defined(BOARD_AMOLED206)
 // AXP2101 (0x34): 0x00 bit 3 = bateria conectada; 0x01 bits 6..5 = 01 cargando; 0xA4 = porcentaje del indicador de carga
 static int axpRead(uint8_t reg) {
     Wire.beginTransmission(0x34);

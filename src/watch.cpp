@@ -9,15 +9,15 @@
 #include "tscr.h"
 #include "emg_win.h"
 #include "ui.h"
-#if defined(BOARD_LCD35)
+#if defined(BOARD_LCD35B)
 #include "board_common.h"
 #endif
 
 namespace watch {
 
-#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35) || defined(BOARD_LCD28B)
+#if defined(BOARD_AMOLED206) || defined(BOARD_LCD169) || defined(BOARD_LCD35B) || defined(BOARD_LCD28B)
 // BOOT en GPIO0 en las cuatro (2.8B: solo BOOT, sin PWR programable). PWR: AMOLED GPIO10 (alto = pulsado); 1.69 GPIO40 (SYS_OUT, bajo = pulsado; 09_LVGL_Keys_Bee de
-// Waveshare); 3.5 sin GPIO: la interrupcion de pulsacion corta del AXP2101 (registro 0x49 bit 3), leida cada 100 ms.
+// Waveshare); 3.5B sin GPIO: la interrupcion de pulsacion corta del AXP2101 (registro 0x49 bit 3), leida cada 100 ms.
 constexpr int PIN_BOOT = 0;
 #if defined(BOARD_AMOLED206)
 constexpr int PIN_PWR = 10;
@@ -57,9 +57,9 @@ void begin() {
 }
 
 static bool released(Btn& b, uint32_t& dur, void (*onLong)());
-// PWR pulsado y soltado (corto): AMOLED y 1.69 por su patilla; 3.5 por la interrupcion del AXP2101
+// PWR pulsado y soltado (corto): AMOLED y 1.69 por su patilla; 3.5B por la interrupcion del AXP2101
 static bool pwrShort() {
-#if defined(BOARD_LCD35)
+#if defined(BOARD_LCD35B)
     static uint32_t polled = 0;
     if (millis() - polled < 100) return false;
     polled = millis();

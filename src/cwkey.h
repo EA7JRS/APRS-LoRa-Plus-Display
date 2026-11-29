@@ -7,7 +7,8 @@
  * automatico (src/cwkey_core.h), toca el tono local (snd::sidetone) y, con el tracker en modo MORSE, le manda cada cambio
  * con la orden de manipulacion remota {"c":"k","t","d"} (el tracker lo reproduce con el retardo de kcfg, 150 ms).
  * Patillas de serie: las del UART0 (GPIO44 = punto, GPIO43 = raya) en las placas que tienen su consola por el USB nativo
- * (3.5, 2.8B, 1.69, AMOLED 2.06); en la 7B y la LCD-7 el UART0 es el de su CH343: sin manipulador.
+ * (2.8B, 1.69, AMOLED 2.06); en la 3.5B el GPIO44 es el MCLK del audio y queda solo el GPIO43 (vertical o punto; otra
+ * patilla con KEY PINS); en la 7B y la LCD-7 el UART0 es el de su CH343: sin manipulador.
  * Se guarda en Preferences "display": ckOn, ckMode, ckWpm, ckSwap, ckHz, ckDit, ckDah.
  */
 #pragma once

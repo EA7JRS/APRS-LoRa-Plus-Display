@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * IMU QMI8658 de las placas pequenas (3.5, 2.8B, 1.69, AMOLED 2.06) en el bus I2C de la placa (0x6B o 0x6A; WHO_AM_I 0x05).
+ * IMU QMI8658 de las placas pequenas (3.5B, 2.8B, 1.69, AMOLED 2.06) en el bus I2C de la placa (0x6B o 0x6A; WHO_AM_I 0x05).
  * Solo el acelerometro (+-4 g, 117 Hz): inclinacion (cabeceo y alabeo, con cero ajustable) y el gesto de levantar la muneca.
  *   - Levantar para encender (AMOLED y 1.69, las de reloj): con la pantalla apagada, pasar de vertical a horizontal la enciende.
  *   - Inclinacion al tracker: la orden "att" del inclinometro del soporte del rotor (la misma que manda la app con el movil),

@@ -5,7 +5,7 @@
  * Avisos sonoros de la pantalla con los tonos del tracker (src/tones.h): en las placas con altavoz (AMOLED 2.06: codec
  * ES8311 por I2S y amplificador NS4150B) y, si la lleva, vibracion. Lo que suena lo decide loop() mirando el modelo del
  * tracker: mensaje nuevo, emergencia, cuenta atras del SOS, grupo dentro / fuera de alcance, riesgo de abordaje AIS y la
- * bateria propia baja. Altavoz (ES8311) en la AMOLED y la 3.5, zumbador pasivo en la 1.69 (GPIO42) y de encendido /
+ * bateria propia baja. Altavoz (ES8311) en la AMOLED y la 3.5B, zumbador pasivo en la 1.69 (GPIO42) y de encendido /
  * apagado en la 2.8B (TCA9554). En las placas de 7" no suena nada.
  */
 #pragma once

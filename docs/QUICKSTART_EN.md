@@ -8,7 +8,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later. Version **5.5.0**. Full ma
 |---|---|
 | ESP32-S3-Touch-LCD-**7B** | `waveshare_lcd7b` (tabs) or `waveshare_lcd7b_v2` (like the app) or `waveshare_lcd7b_hamclock` (clock) |
 | ESP32-S3-Touch-LCD-**7** (no B) | `waveshare_lcd7` (tabs) or `waveshare_lcd7_v2` (like the app) |
-| ESP32-S3-Touch-LCD-3.5 / 3.5-C | `waveshare_lcd35` |
+| ESP32-S3-Touch-LCD-3.5B / 3.5B-C | `waveshare_lcd35b` |
 | ESP32-S3-Touch-LCD-2.8B | `waveshare_lcd28b` |
 | ESP32-S3-Touch-LCD-1.69 | `waveshare_lcd169` |
 | ESP32-S3-Touch-AMOLED-2.06 | `waveshare_amoled206` |
@@ -47,13 +47,13 @@ The 7 and the 7B do not mix: with the other one's firmware, black screen.
 | SSDV image, satellite, CW, DAPNET | — | SSDV, SATELLITE (tap = received), MORSE, DAPNET |
 | NAVTEX | — | NAVTEX (Navtex NRX over the network; OK = acknowledge SAR) |
 | Display options (IMU, microSD) | — | OK > Display options |
-| 3.5-C camera to SSDV | — | SSDV, OK > Camera |
+| 3.5B-C camera to SSDV | — | SSDV, OK > Camera |
 | NMEA 2000 and RS485 (7B, LCD-7) | Network > Boat bus | — |
 | Tracker TLE over the display's WiFi | — | SATELLITE, OK > Satellite data (WiFi); 7B v2: Satellites > DATA |
-| Telegraph key (3.5, 2.8B, 1.69, AMOLED) | — | Paddles to GPIO44 (dot) / GPIO43 (dash) and GND; MORSE, OK > Key |
+| Telegraph key (3.5B, 2.8B, 1.69, AMOLED) | — | Paddles to GPIO44 (dot) / GPIO43 (dash) and GND (3.5B: GPIO43 only); MORSE, OK > Key |
 | Sound and buttons (AMOLED 2.06) | — | OK > Display sound; BOOT = next / OK, PWR = silence / screen |
 | Official alerts | Sensors | [F] > WARNINGS |
 | Map | — | MAP |
-| Tracker screen (3.5, 2.8B, 1.69) | Tracker (◀ ▶ pages, OK menu and theme, tap the page for another view, the header goes back; tides in CLOCK after the moon) | — |
+| Tracker screen (3.5B, 2.8B, 1.69) | Tracker (◀ ▶ pages, OK menu and theme, tap the page for another view, the header goes back; tides in CLOCK after the moon) | — |
 
 Rotor dial: blue = position, amber = target, green = tracker heading when moving, red = stops.

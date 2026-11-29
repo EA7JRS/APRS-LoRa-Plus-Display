@@ -97,7 +97,7 @@ struct Ctx {
     KeyInfo key;                              // manipulador de la pantalla (pagina MORSE)
     std::string satUpd;                       // archivo de satelites por la WiFi de la pantalla (src/satupd.*): lo que pasa
     int satUpdPhase = 0;                      // satupd::Phase
-    // camara de la 3.5-C (src/camera.*): la ultima foto, su numero y lo que pasa con ella
+    // camara de la 3.5B-C (src/camera.*): la ultima foto, su numero y lo que pasa con ella
     bool camOk = false;
     const std::vector<uint8_t>* camJpeg = nullptr;
     uint32_t camRev = 0;

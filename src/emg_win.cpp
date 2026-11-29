@@ -35,7 +35,7 @@ static uint32_t closedAt = 0;
 
 static lv_color_t C(uint32_t v) { return lv_color_hex(ink(v)); }
 static uint32_t now() { return lv_tick_get(); }
-static bool big() { return board::W >= 480 && board::H >= 400; }   // la 3.5 (320 de alto) con la letra de las pequenas
+static bool big() { return board::W >= 480 && board::H >= 400; }   // la 3.5B (320 de alto) con la letra de las pequenas
 
 bool open() { return win != nullptr; }
 static void drop() { if (win) { lv_obj_delete(win); win = nullptr; } }

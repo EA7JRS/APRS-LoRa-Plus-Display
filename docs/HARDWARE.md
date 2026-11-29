@@ -9,7 +9,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 | `waveshare_lcd7b_hamclock` | ESP32-S3-Touch-LCD-7B (reloj OpenHamClock) | 7", RGB 1024×600 | GT911 | UART0 (CH343) |
 | `waveshare_lcd7` | ESP32-S3-Touch-LCD-7 (sin B, rev 1.2) | 7", RGB 800×480 | GT911 | UART0 (CH343) |
 | `waveshare_lcd7_v2` | ESP32-S3-Touch-LCD-7 (interfaz tipo emisora) | 7", RGB 800×480 | GT911 | UART0 (CH343) |
-| `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 y 3.5-C | 3,5", ST7796 SPI, 480×320 en horizontal | FT6336 | USB CDC |
+| `waveshare_lcd35b` | ESP32-S3-Touch-LCD-3.5B y 3.5B-C | 3,5", AXS15231B QSPI, 480×320 en horizontal | el del AXS15231B (0x3B) | USB CDC |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B | 2,8", ST7701 RGB, 480×640 en vertical | GT911 | USB CDC |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 | 1,69", ST7789V2 SPI, 240×280 | CST816T | USB CDC |
 | `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 | 2,06", AMOLED CO5300 QSPI, 410×502 en vertical | FT3168 | USB CDC |
@@ -56,21 +56,23 @@ Entornos `waveshare_lcd7` y `waveshare_lcd7_v2`. 800×480 RGB, GT911 (0x5D), 16 
 - Expansor CH422G: sin registros. Un byte a la dirección I2C 0x24 fija el modo (0x01 = salidas) y un byte a 0x38 las salidas EXIO0-7. EXIO1 reset del táctil, EXIO2 luz (encendida / apagada, sin regulación), EXIO3 reset del LCD, EXIO4 CS de la microSD, EXIO5 USB (bajo) / CAN (alto).
 - Otros: RS485 en GPIO 15 (TX) / 16 (RX), CAN en 20 / 19 (las patillas del USB nativo), microSD en 11 (MOSI), 12 (SCK), 13 (MISO); `Serial` por el USB-C UART (CH343).
 
-# Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C
+# Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C
 
-La 3.5-C es la misma placa con caja y cámara OV5640. Fuente: código de Waveshare (`waveshareteam/ESP32-S3-Touch-LCD-3.5`, ejemplos de ESP-IDF y Arduino).
+La 3.5B-C es la misma placa con cámara OV5640. Sustituye a la ESP32-S3-Touch-LCD-3.5 (ST7796 por SPI, FT6336), retirada el 2026-11-29 (Manuel): misma placa salvo el panel. Fuente: código de Waveshare (`waveshareteam/ESP32-S3-Touch-LCD-3.5B`: `examples/esp-idf/01_factory`, `bsp_display.c`, `bsp_touch.c`, `bsp_es8311.c`, `bsp_axp2101.cpp`; y `examples/arduino/10_lvgl_arduino_v9`).
 
 | Función | Pines |
 |---|---|
-| LCD ST7796 (SPI) | SCLK 5, MOSI 1, DC 3, CS a masa; reset por el TCA9554 (P1) |
+| LCD AXS15231B (QSPI) | CS 12, CLK 5, D0-D3 1, 2, 3, 4; reset por el TCA9554 (P1) |
 | Luz de fondo | GPIO6 (PWM) |
-| I2C | SDA 8, SCL 7: TCA9554 0x20, AXP2101 0x34, FT6336 0x38, ES8311, PCF85063, QMI8658 |
+| I2C | SDA 8, SCL 7: ES8311 0x18, TCA9554 0x20, AXP2101 0x34, táctil 0x3B, PCF85063 0x51, QMI8658 0x6B |
 
-- Panel en vertical 320×480; aquí se usa en horizontal (MADCTL `0x68`, el giro 1 de Arduino_GFX) y el táctil se gira igual (x = y del FT6336, y = 319 − x).
-- Secuencia del ST7796: la de `esp_lcd_st7796.c` de Waveshare, con colores invertidos (IPS) y orden BGR.
-- El AXP2101 se deja como viene (el ejemplo de Arduino de Waveshare tampoco lo toca).
+- Órdenes por QSPI como el CO5300 de la AMOLED: `0x02` + orden en un hilo, puntos `0x32` + `0x2C` en cuatro. Arranque: la tabla `lcd_init_cmds` del firmware de fábrica y después MADCTL 0, 16 bits, sin inversión, `0x11` y `0x29` (como `Arduino_AXS15231B`). Reloj a 40 MHz (`LCD_SPI_HZ`), modo SPI 0.
+- **El panel no admite rectángulos sueltos** por QSPI: los ejemplos de Waveshare mandan la pantalla entera (LVGL en modo completo). Aquí LVGL dibuja solo lo que cambia en una copia de la pantalla en la PSRAM (300 KB, ya girada a vertical) y, al acabar cada cuadro (`board::frameEnd`, `BOARD_FRAME_PUSH`), se mandan las filas del panel de la 0 a la última que cambió, en franjas de 24 filas por DMA: la primera con `RAMWR` (`0x2C`) y las demás con `RAMWRC` (`0x3C`). La pantalla entera son ~15 ms a 40 MHz.
+- Panel en vertical 320×480; aquí en horizontal con el giro por programa (el AXS15231B por QSPI no gira bien con MADCTL): giro 1 = columna 319 − y, fila x; el táctil igual (x = y del táctil, y = 319 − x).
+- Táctil dentro del AXS15231B (I2C 0x3B): orden de 11 bytes `B5 AB A5 5A 00 00 00 0E 00 00 00` y 14 de respuesta (byte 1 = dedos; X y Y de 12 bits desde el byte 2).
+- El GPIO44 es el MCLK del ES8311: el manipulador telegráfico solo tiene de serie el GPIO43 (ver más abajo).
 
-Sin verificar en la placa: **el giro**. Si la imagen o el táctil salen al revés, compilar con `-DLCD35_ROTATION=3` (MADCTL `0xA8`, táctil al contrario). Reloj SPI a 40 MHz (`LCD_SPI_HZ`; Waveshare usa 80).
+Sin verificar en la placa (Manuel no la tiene todavía): **todo**, en particular el giro (si la imagen y el táctil salen girados 180°, compilar con `-DLCD35B_ROTATION=3`), que `RAMWRC` siga la franja anterior y la velocidad del QSPI.
 
 # Waveshare ESP32-S3-Touch-LCD-2.8B
 
@@ -121,22 +123,22 @@ Lo que el firmware maneja además de la pantalla y el táctil. **Sin probar en l
 |---|---|---|---|---|---|---|
 | 7B | ADC del expansor (0x24, registro 0x06, 10 bits, divisor 1/3, 3,3 V; `15_LVGL_SLIDER` de Waveshare) | — | — | — | SPI 11 / 12 / 13, CS por EXIO4 (registro) | CAN (NMEA 2000) y RS485 (NMEA 0183 / AIS) |
 | LCD-7 | — | — | — | — | SPI, como la 7B | CAN y RS485 |
-| 3.5 / 3.5-C | AXP2101 | ES8311 (I2S MCLK 12, BCLK 13, LRCK 15, DOUT 16, DIN 14; sin patilla de amplificador) | BOOT GPIO0; PWR por el AXP2101 (interrupción de pulsación corta, 0x49 bit 3) | sí | SD_MMC 1 bit: CLK 11, CMD 10, D0 9 | Cámara OV5640 de la 3.5-C |
+| 3.5B / 3.5B-C | AXP2101 | ES8311 (I2S MCLK 44, BCLK 13, LRCK 15, DOUT 16, DIN 14; sin patilla de amplificador) | BOOT GPIO0; PWR por el AXP2101 (interrupción de pulsación corta, 0x49 bit 3) | sí | SD_MMC 1 bit: CLK 11, CMD 10, D0 9 | Cámara OV5640 de la 3.5B-C |
 | 2.8B | GPIO4 × 3 (BAT_ADC de la wiki) | Zumbador de encendido / apagado en P7 del TCA9554 (EXIO8) | BOOT GPIO0 | sí | SD_MMC 1 bit: CLK 2, CMD 1, D0 42; alimentación por P3 del TCA9554 (se prueban los dos niveles) | — |
 | 1.69 | GPIO1 × 3 | Zumbador pasivo GPIO42 | BOOT GPIO0; PWR GPIO40 (bajo = pulsado; mantenido 3 s suelta SYS_EN, GPIO41) | sí (0x6B) | — (no tiene ranura) | — |
 | AMOLED 2.06 | AXP2101 | ES8311 y vibración | BOOT GPIO0; PWR GPIO10 | sí | SD_MMC 1 bit: CLK 2, CMD 1, D0 3 (CS 17 arriba) | — |
 
-- **3.5: AXP2101.** Al arrancar se ponen sus LDO como el firmware de fábrica de Waveshare (`esp_axp2101_port.cpp`): ALDO1-4 3,3 V, BLDO1 1,5 V y BLDO2 2,8 V (la cámara), CPUSLDO 1,0 V, DLDO1 3,3 V; antes se dejaba como venía.
-- **Cámara de la 3.5-C** (`src/camera.*`, pines de `esp_camera_port.cpp` de fábrica: XCLK 38, SCCB 8 / 7, D0…D7 45 47 48 46 42 40 39 21, VSYNC 17, HREF 18, PCLK 41): foto JPEG de 320×240 que se sube al tracker con `ssdvimg` y se emite con `ssdvtx` (página SSDV, OK).
+- **3.5B: AXP2101.** Al arrancar se ponen sus LDO como el firmware de fábrica de Waveshare (`bsp_axp2101.cpp`): ALDO1-4 3,3 V, BLDO1 1,5 V y BLDO2 2,8 V (la cámara), CPUSLDO 1,0 V, DLDO1 y DLDO2 3,3 V.
+- **Cámara de la 3.5B-C** (`src/camera.*`, pines de `bsp_camera.c` de fábrica: XCLK 38, SCCB 8 / 7, D0…D7 45 47 48 46 42 40 39 21, VSYNC 17, HREF 18, PCLK 41): foto JPEG de 320×240 que se sube al tracker con `ssdvimg` y se emite con `ssdvtx` (página SSDV, OK).
 - **IMU** (`src/imu.*`, `src/imu_core.h`): solo el acelerómetro. Levantar para encender en la AMOLED y la 1.69, y la orden `att` del inclinómetro del soporte del rotor (como la app) si se activa; OK > *Display options*.
 - **microSD** (`src/sdlog.*`): registro diario en `/aprslora/AAAAMMDD.log` (mensajes, tramas de satélite, DAPNET, avisos, EAI, CW decodificado, NAVTEX de la red). En las v2 la tarjeta es del mapa y no se toca.
 - **CAN y RS485 de la 7B y la LCD-7** (`src/marine.*`): NMEA 2000 a 250 kbit/s por TWAI (TX 20, RX 19; EXIO5 alto pasa las patillas del USB nativo al CAN), solo escucha; RS485 por `Serial1` (7B: RX 15 / TX 16 según `05_RS485` de Waveshare; LCD-7 al revés; *Pins: swapped* los cambia). Los lee `boat_link` con los lectores del núcleo del plotter (fuentes N2K y SER) y salen en Network; pestaña Network > *Boat bus*. Solo en las interfaces con pestañas (en las v2 no hay `boat::`).
 
-# Manipulador telegráfico (3.5, 2.8B, 1.69, AMOLED 2.06)
+# Manipulador telegráfico (3.5B, 2.8B, 1.69, AMOLED 2.06)
 
-Palas o manipulador vertical entre las patillas y masa (resistencia interna hacia arriba; sin nada enchufado no pasa nada). De serie, los pads del UART0, libres porque la consola de estas placas va por el USB nativo: **GPIO44 (RXD) = punto**, **GPIO43 (TXD) = raya**, GND al común. Un manipulador vertical, en el punto. Se cambian por la consola USB: `KEY PINS <punto> <raya>` (-1 = ninguna), `KEY ON`, `KEY OFF`, `KEY?`. La 7B y la LCD-7 no tienen: su UART0 va al CH343 y el resto de patillas salen por transceptores (RS485, CAN) o están en el bus I2C.
+Palas o manipulador vertical entre las patillas y masa (resistencia interna hacia arriba; sin nada enchufado no pasa nada). De serie, los pads del UART0, libres porque la consola de estas placas va por el USB nativo: **GPIO44 (RXD) = punto**, **GPIO43 (TXD) = raya**, GND al común. Un manipulador vertical, en el punto. **En la 3.5B el GPIO44 es el MCLK del altavoz**: de serie solo el **GPIO43** (manipulador vertical, o el punto de unas palas); para la raya hay que dar otra patilla libre con `KEY PINS`. Se cambian por la consola USB: `KEY PINS <punto> <raya>` (-1 = ninguna), `KEY ON`, `KEY OFF`, `KEY?`. La 7B y la LCD-7 no tienen: su UART0 va al CH343 y el resto de patillas salen por transceptores (RS485, CAN) o están en el bus I2C.
 
-Una tarea lee las patillas cada milisegundo con 4 ms de antirrebote (`src/cwkey.cpp`), hace de manipulador automático (`src/cwkey_core.h`, el mismo que la app Android), toca el tono local (seno con rampa de 4 ms en la AMOLED, escrito al ritmo real para que el DMA del I2S no acumule retraso; onda cuadrada en el zumbador de la 1.69; sin tono en la 3.5 y la 2.8B de momento) y, con el tracker enlazado en modo MORSE y `caps.rkey`, manda cada cambio con `{"c":"k","t","d"}`; el tracker lo reproduce con 150 ms de retardo (`kcfg`). Sin probar en las placas.
+Una tarea lee las patillas cada milisegundo con 4 ms de antirrebote (`src/cwkey.cpp`), hace de manipulador automático (`src/cwkey_core.h`, el mismo que la app Android), toca el tono local (seno con rampa de 4 ms en la AMOLED y la 3.5B, escrito al ritmo real para que el DMA del I2S no acumule retraso; onda cuadrada en el zumbador de la 1.69; sin tono en la 2.8B, cuyo zumbador es de solo encendido) y, con el tracker enlazado en modo MORSE y `caps.rkey`, manda cada cambio con `{"c":"k","t","d"}`; el tracker lo reproduce con 150 ms de retardo (`kcfg`). Sin probar en las placas.
 
 # Waveshare ESP32-S3-Touch-AMOLED-2.06
 
@@ -168,5 +170,5 @@ Panel: columna 22 = x 0 (la RAM del CO5300 es más ancha), órdenes 0x02 + orden
 - El sonido (ES8311 y amplificador) y si la placa lleva el vibrador del GPIO18.
 - La imagen y el desplazamiento de 22 columnas (si sale corrida o con una franja, cambiar `X_OFF` en `src/board_amoled206.cpp`).
 - El orden de los ejes del táctil (se usa tal cual, como el ejemplo de Waveshare).
-- El indicador de batería del AXP2101 (mismos registros que la 3.5).
+- El indicador de batería del AXP2101 (mismos registros que la 3.5B).
 

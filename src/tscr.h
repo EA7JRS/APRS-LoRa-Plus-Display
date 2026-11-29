@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Manuel - EA7JRS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Pantalla del tracker (placas pequenas 1.69, 2.8B y 3.5): las paginas del tracker dibujadas aqui con sus datos (BLE) y los de
+ * Pantalla del tracker (placas pequenas 1.69, 2.8B y 3.5B): las paginas del tracker dibujadas aqui con sus datos (BLE) y los de
  * la propia pantalla (reloj, red). Cabecera como la del tracker (bateria, titulo, dato de la derecha), la pagina, puntos de
  * pagina y tres teclas: anterior, OK (menu de la pagina, como la pulsacion larga del tracker) y siguiente. Tocar la cabecera
  * vuelve a la interfaz de pestanas; tocar la pagina cambia de vista (GPS / cielo, reloj / sol / luna...).
@@ -14,7 +14,7 @@
 #include "navtex.h"
 #include "tides.h"
 
-#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206) || defined(TSCR_PREVIEW)
+#if defined(BOARD_LCD35B) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(BOARD_AMOLED206) || defined(TSCR_PREVIEW)
 #define TSCR_ENABLED 1
 #endif
 

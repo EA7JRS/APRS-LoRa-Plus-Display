@@ -18,7 +18,7 @@ Quick start: [QUICKSTART_EN.md](QUICKSTART_EN.md). Pins and what is still unchec
 | `waveshare_lcd7b_hamclock` | ESP32-S3-Touch-LCD-7B | OpenHamClock clock |
 | `waveshare_lcd7` | ESP32-S3-Touch-LCD-7, no B, rev 1.2 (800×480) | Tabs |
 | `waveshare_lcd7_v2` | ESP32-S3-Touch-LCD-7, no B | Radio style, scaled |
-| `waveshare_lcd35` | ESP32-S3-Touch-LCD-3.5 and 3.5-C (480×320) | Tabs |
+| `waveshare_lcd35b` | ESP32-S3-Touch-LCD-3.5B and 3.5B-C (480×320) | Tabs |
 | `waveshare_lcd28b` | ESP32-S3-Touch-LCD-2.8B (480×640) | Tabs |
 | `waveshare_lcd169` | ESP32-S3-Touch-LCD-1.69 (240×280) | Tabs (icons) |
 | `waveshare_amoled206` | ESP32-S3-Touch-AMOLED-2.06 (410×502, AMOLED) | Tracker screen (default) and tabs |
@@ -50,7 +50,7 @@ You can also build with PlatformIO: `pio run -e <environment> -t upload`.
 
 The tracker takes one control device at a time over BLE: while the phone app is linked, the display waits.
 
-## 4. Tab interface (7B, LCD-7, 3.5, 2.8B, 1.69)
+## 4. Tab interface (7B, LCD-7, 3.5B, 2.8B, 1.69)
 
 On the large screens the tabs have text on the left; on the small ones they are icons and tables have fewer columns.
 
@@ -61,12 +61,12 @@ On the large screens the tabs have text on the left; on the small ones they are 
 | **Messages** | The tracker's APRS messages and sending with the touch keyboard |
 | **Sensors** | Battery, temperature, humidity, pressure, QNH, barometric altitude, heading; wind with Beaufort; *Official alerts* and *Space weather* cards |
 | **SAT / Rotor** | Current satellite (azimuth, elevation, range) and the tracker's rotor target |
-| **Mirror** / **Tracker** | Mirror of the tracker screen; on the 3.5, 2.8B, 1.69 and AMOLED 2.06 it is called *Tracker* and opens the tracker screen (section 4.1) |
+| **Mirror** / **Tracker** | Mirror of the tracker screen; on the 3.5B, 2.8B, 1.69 and AMOLED 2.06 it is called *Tracker* and opens the tracker screen (section 4.1) |
 | **DAPNET** | Pages received by the tracker in DAPNET mode |
 | **Network** | Boat network, internet and alerts (section 6) |
 | **Settings** | Tracker PIN and address, forget pairing, backlight, palette (*Theme*: the app's or the rotor's, applied after a restart) and *Link > Clock* (UTC time and where it comes from) |
 
-### 4.1 Tracker screen (3.5, 2.8B, 1.69 and AMOLED 2.06)
+### 4.1 Tracker screen (3.5B, 2.8B, 1.69 and AMOLED 2.06)
 
 In the header, after the tracker battery, **two lights** with the app's rules: the **radio** one (red transmitting, green on hearing a packet) and the **alerts** one (amber 1 s every 5 s with unread messages; blinking red during an emergency, white ring when it carries the flash). The title is always centred; on the 1.69 the battery is just the icon.
 
@@ -75,9 +75,9 @@ The tracker's pages, drawn by the screen itself at its own resolution and in col
 - **Time**: its PCF85063 clock, corrected with the tracker's GPS or with NTP when it has Wi-Fi.
 - **Sun, moon, locator, distances and bearings**: it computes them.
 - **Internet or local network weather, alerts and space weather**: from its Network tab when the tracker has none.
-- **Its own battery**: bottom right (3.5 and 1.69).
+- **Its own battery**: bottom right (3.5B and 1.69).
 
-The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The last choice is remembered.
+The 1.69 and the 2.8B open it at start-up; on the 3.5B use the *Tracker* tab. The last choice is remembered.
 
 | Gesture | What it does |
 |---|---|
@@ -104,14 +104,14 @@ The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The
 **Tracker mode pages** drawn here with their data:
 - **SATELLITE**: the sky with the satellite (degrees in the outer ring, 30° and 60° rings) and in the corners elevation, azimuth, range with the radial velocity and the countdown to AOS / LOS; tap = **what was received from the satellite** (telemetry and packets from the Doppler receiver: mode, frequency, level and each text); tap again = **FRAMES**, the whole frames (with the tracker from the `pantalla-remota` branch, `satfr` order; the display keeps the last 40): time, source and destination, decoder and level. Tapping one opens it: AX.25 header, decoded telemetry (APRS `T#` telemetry for now; per-satellite decoders are added in `src/satdec.cpp`), text and hex dump, in pages. OK > *Satellite data (WiFi)*: the display downloads the satellite list (`sats_all.txt`, the same one the app and the rotor's Raspberry use: TLE from CelesTrak and transmitters from SatNOGS) with its WiFi, keeps the chosen groups and the tracker's favourites up to what fits and uploads it over BLE; *Update now*, groups and automatic (when the tracker's TLE are older than 2, 3 or 7 days; never while listening). It also answers *Update data* in the tracker's SAT menu. On the 7B v2, DATA tab of the Satellites screen.
 - **DAPNET**: the pages received (RIC, how long ago, level and text; own ones in amber, bad ones in red).
-- **MORSE**: the tracker's **CW decoder** (text, level with SNR, WPM and frequency); OK > *Listen CW: start / stop*. Second view, **MORSE KEY**: the display's own key (3.5, 2.8B, 1.69, AMOLED 2.06): paddles or a straight key to GND on GPIO44 (dot) and GPIO43 (dash). Keying switches to that view: line light, mode, where it goes (to the tracker in MORSE mode, or sidetone only) and what was sent, already decoded, with the current letter in amber. OK > *Key*: on / off, straight / iambic A / iambic B, speed, sidetone (600, 700, 800 Hz or none; AMOLED and 1.69) and swap paddles. For the tracker to transmit, key TX must be on in its WebUI (CW); otherwise it only sounds on the tracker.
+- **MORSE**: the tracker's **CW decoder** (text, level with SNR, WPM and frequency); OK > *Listen CW: start / stop*. Second view, **MORSE KEY**: the display's own key (3.5B, 2.8B, 1.69, AMOLED 2.06): paddles or a straight key to GND on GPIO44 (dot) and GPIO43 (dash); on the 3.5B only GPIO43 by default (44 drives the speaker; set another pin for the dash with `KEY PINS` on the USB console). Keying switches to that view: line light, mode, where it goes (to the tracker in MORSE mode, or sidetone only) and what was sent, already decoded, with the current letter in amber. OK > *Key*: on / off, straight / iambic A / iambic B, speed, sidetone (600, 700, 800 Hz or none; AMOLED, 3.5B and 1.69) and swap paddles. For the tracker to transmit, key TX must be on in its WebUI (CW); otherwise it only sounds on the tracker.
 - **FM** (T-TWR): frequency, memory, shift, tone, power, S-meter, satellite and ARTS.
 - **BROADCAST**: frequency, RDS station, RadioText, level, stereo and volume.
 - **SSDV**: **the last image received** (downloaded from the tracker in chunks and fitted to the screen); tap = status (sending, received, packets).
 
 **NAVTEX** (the screen's own page, after WIND / TELEMETRY; shown when there are messages): the messages arriving on the screen's own network in NRX sentences from EA7JRS's **Navtex** receiver, the plotter or the APRS LoRa+ app (Network tab: the screen's UDP as Navtex's UDP destination, or its TCP server as the NMEA server). List with the subject's colour strip (D red: search and rescue; A, B, L amber; E cyan); tap one to open its text, tap to page through it (ZCZC / NNNN dimmed, each line's area —«STRAIT:»— in cyan and gale warnings in amber). With a D message or Navtex's `ALR` alarm: red strip, audible alarm (AMOLED 2.06) and **OK > Acknowledge SAR alarm** (sends `ACK,003` to Navtex's TCP server). Messages cannot be deleted by hand (IMO MSC.508(105)).
 
-**Peripherals** (untested on the boards; table in `docs/HARDWARE.md`): the 3.5 plays through its speaker and the 2.8B through its buzzer, like the AMOLED and the 1.69; BOOT and PWR also work on the 3.5 and the 1.69 (and BOOT on the 2.8B); battery of the 2.8B and the 7B; OK > *Display options*: raise to wake (AMOLED, 1.69), tilt to the tracker's rotor (`att`), level, and logging to the microSD (`/aprslora`, one file per day). On the 3.5-C, SSDV page: OK > *Camera: take a photo*, *Send photo to tracker* and *Transmit it (SSDV)*. On the 7B and the LCD-7, Network > *Boat bus*: NMEA 2000 over CAN and NMEA 0183 / AIS over RS485.
+**Peripherals** (untested on the boards; table in `docs/HARDWARE.md`): the 3.5B plays through its speaker and the 2.8B through its buzzer, like the AMOLED and the 1.69; BOOT and PWR also work on the 3.5B and the 1.69 (and BOOT on the 2.8B); battery of the 2.8B and the 7B; OK > *Display options*: raise to wake (AMOLED, 1.69), tilt to the tracker's rotor (`att`), level, and logging to the microSD (`/aprslora`, one file per day). On the 3.5B-C, SSDV page: OK > *Camera: take a photo*, *Send photo to tracker* and *Transmit it (SSDV)*. On the 7B and the LCD-7, Network > *Boat bus*: NMEA 2000 over CAN and NMEA 0183 / AIS over RS485.
 
 **AMOLED 2.06 (watch style)**: plays alerts with **the tracker's tones** on its speaker (new message, emergency, SOS countdown, group in / out of range, collision risk, low battery) and vibrates for the important ones; OK > *Display sound* picks tracker tones, APRS bells or none, and the volume. Buttons: **BOOT** short = next page, long = OK; **PWR** short = silences an emergency alarm or turns the screen off / on (holding it 6 s powers the board off). A tap or an alert turns the screen on.
 
