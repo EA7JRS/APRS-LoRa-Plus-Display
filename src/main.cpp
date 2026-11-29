@@ -16,6 +16,8 @@
 #include "protocol.h"
 #include "tracker_link.h"
 #include "ui.h"
+#include "tscr.h"
+#include "tsync.h"
 #ifdef UI_RADIO
 #include "net7.h"
 #include "settings.h"
@@ -50,6 +52,49 @@ static void saveTheme(int t) {
     Serial.printf("[main] paleta %d: reinicio\n", t);
     delay(100);
     ESP.restart();
+}
+
+// Pantalla del tracker (placas pequenas): se recuerda si estaba abierta; de serie en la 1.69 y la 2.8B
+static bool loadTscr() {
+    Preferences p;
+    p.begin("display", true);
+#if defined(BOARD_LCD169) || defined(BOARD_LCD28B)
+    const bool v = p.getBool("tscr", true);
+#else
+    const bool v = p.getBool("tscr", false);
+#endif
+    p.end();
+    return v;
+}
+static void saveTscr(bool on) {
+    Preferences p;
+    p.begin("display", false);
+    if (p.getBool("tscr", !on) != on) p.putBool("tscr", on);
+    p.end();
+}
+
+// Reloj propio (PCF85063): da la hora al arrancar hasta que llegue el GPS del tracker o NTP, y se corrige con ellos cada hora
+static void clockLoop() {
+#ifndef UI_RADIO
+    static bool first = true;
+    static uint32_t tWrite = 0;
+    if (first) {
+        first = false;
+        int64_t t;
+        if (board::rtcGet(t)) { tsync::offer(plotter::TimeSource::Rtc, t); Serial.printf("[rtc] hora del reloj de la placa: %lld\n", (long long)t); }
+    }
+    // hora buena del tracker (GPS / NTP) en el evento view
+    static int64_t lastView = 0;
+    if (model.view.ok && model.view.t && model.view.t != lastView) {
+        lastView = model.view.t;
+        tsync::offer(model.view.ts == "GPS" ? plotter::TimeSource::Gps : plotter::TimeSource::Ntp, model.view.t + (int64_t)((millis() - model.view.atMs) / 1000));
+    }
+    const tsync::Status st = tsync::status();
+    if (st.source != plotter::TimeSource::None && st.source != plotter::TimeSource::Rtc && (!tWrite || millis() - tWrite > 3600000UL)) {
+        const int64_t now = tsync::now();
+        if (now && board::rtcSet(now)) { tWrite = millis(); Serial.println("[rtc] reloj de la placa puesto en hora"); }
+    }
+#endif
 }
 
 static void flush(lv_display_t*, const lv_area_t* a, uint8_t* px) {
@@ -115,6 +160,9 @@ void setup() {
 #endif
     memLog("red");
     ui::begin(&model, loadTheme(), saveTheme);
+#ifdef TSCR_ENABLED
+    tscr::begin(&model, loadTscr(), saveTscr);
+#endif
     memLog("interfaz");
     if (!ok) Serial.println("La placa no ha arrancado bien: revisar docs/HARDWARE.md");
 }
@@ -156,8 +204,8 @@ static void scheduler() {
         for (int f = 0; f < model.msgTot && f < 60; f += 20) trk::send(proto::cmdMsgs(f, 20));
     }
 #else
-    if (now - tHeard > (ui::heardVisible() ? 5000u : 20000u)) { tHeard = now; trk::send(proto::cmdHeard(0, 12)); }
-    if (now - tMsgs > (ui::messagesVisible() ? 8000u : 30000u)) { tMsgs = now; trk::send(proto::cmdMsgs(0, 10)); }
+    if (now - tHeard > (ui::heardVisible() || tscr::wantsHeard() ? 5000u : 20000u)) { tHeard = now; trk::send(proto::cmdHeard(0, 12)); }
+    if (now - tMsgs > (ui::messagesVisible() || tscr::wantsMsgs() ? 8000u : 30000u)) { tMsgs = now; trk::send(proto::cmdMsgs(0, 10)); }
 #endif
     // la lista de avisos del tracker cambio (evento alertsv) o faltan paginas: se pide
     static uint32_t tAlerts = 0, tSpace = 0;
@@ -213,6 +261,7 @@ void loop() {
         if (!model.gnss.utc.empty()) boat::trackerTime(model.gnss.utc.c_str());
     }
     boat::loop(millis());
+    clockLoop();
     {                                                   // avisos oficiales de la WiFi propia (tarea aparte)
         std::vector<plotter::Alert> v;
         plotter::SpaceWx sw;

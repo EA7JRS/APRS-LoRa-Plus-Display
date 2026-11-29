@@ -61,10 +61,31 @@ En las pantallas grandes las pestañas llevan texto a la izquierda; en las peque
 | **Messages** | Mensajes APRS del tracker y envío con el teclado táctil |
 | **Sensors** | Batería, temperatura, humedad, presión, QNH, altitud barométrica, rumbo; viento con Beaufort; tarjetas *Official alerts* y *Space weather* |
 | **SAT / Rotor** | Satélite en curso (azimut, elevación, distancia) y objetivo del rotor del tracker |
-| **Mirror** | Espejo de la pantalla del tracker |
+| **Mirror** / **Tracker** | Espejo de la pantalla del tracker; en la 3.5, 2.8B y 1.69 se llama *Tracker* y abre la pantalla del tracker (apartado 4.1) |
 | **DAPNET** | Avisos recibidos por el tracker en modo DAPNET |
 | **Network** | Red local del barco, internet y avisos (apartado 6) |
 | **Settings** | PIN y dirección del tracker, olvidar emparejamiento, luz de fondo, paleta (*Theme*: la de la app o la del rotor, se aplica al reiniciar) y *Link > Clock* (hora UTC y de dónde sale) |
+
+### 4.1 Pantalla del tracker (3.5, 2.8B y 1.69)
+
+Las páginas del tracker, dibujadas por la propia pantalla a su resolución y en color. No es un espejo: el tracker manda solo los datos que la pantalla no tiene (posición, sensores, estaciones oídas, mensajes, avisos, estado de la baliza y de la brújula: orden `view`, firmware con `caps.view`). Lo demás lo pone la pantalla:
+
+- **Hora**: su reloj PCF85063, corregido con el GPS del tracker o con NTP si tiene WiFi.
+- **Sol, luna, locator, distancias y rumbos**: los calcula ella.
+- **Tiempo de internet o de la red local, avisos y tiempo espacial**: los de su pestaña Network, si el tracker no los tiene.
+- **Su propia batería**: abajo a la derecha (3.5 y 1.69).
+
+En la 1.69 y la 2.8B sale sola al arrancar; en la 3.5, con la pestaña *Tracker*. Se recuerda la última elección.
+
+| Gesto | Qué hace |
+|---|---|
+| ◀ / ▶, o deslizar | Página anterior / siguiente (solo las que tiene el modo del tracker) |
+| Tocar la página | Otra vista: LAST APRS resumen / detalle, GPS datos / cielo, TELEMETRY sensores / avisos / tiempo espacial, CLOCK reloj / sol / luna. En STATIONS abre la estación tocada |
+| OK | Menú de la página: las mismas opciones que la pulsación larga del tracker (`actlist` / `act`) |
+| Mantener OK | Página de entrada del modo |
+| Tocar la cabecera | Vuelve a las pestañas |
+
+Páginas dibujadas aquí: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (con el cielo y la señal de cada satélite), COMPASS (esfera como la de sat-aprs, con la demora al destino), ALTIMETER (con el perfil), TELEMETRY y CLOCK. El resto de páginas de los modos (MORSE, SATELLITE, DAPNET, AIS, FM...) salen de momento como el texto de la pantalla del tracker.
 
 ## 5. Interfaz tipo emisora (7B v2 y LCD-7 v2)
 

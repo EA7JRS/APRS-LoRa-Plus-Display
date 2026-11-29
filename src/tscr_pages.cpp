@@ -1,0 +1,614 @@
+/*
+ * Copyright (C) 2026 Manuel - EA7JRS
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Pantalla del tracker: las paginas, dibujadas aqui con los datos que llegan por BLE (status, gnss, sky, sensors, heard,
+ * msgs, alerts, spacewx y view). Lo que se puede calcular (sol, luna, locator, distancias, rumbos) se calcula aqui.
+ * Contenido y orden como la pantalla del tracker (pages_utils.cpp del firmware).
+ */
+#include "tscr_draw.h"
+#include "tscr_fmt.h"
+#include <cmath>
+#include <cstring>
+#include <algorithm>
+#include <cstdarg>
+
+namespace tscr {
+
+using namespace tf;
+
+bool ownPos(const proto::Model& m, double& lat, double& lon) {
+    if (!m.gnss.ok || (m.gnss.lat == 0 && m.gnss.lon == 0)) return false;
+    lat = m.gnss.lat; lon = m.gnss.lon;
+    return true;
+}
+
+static std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
+static std::string fmt(const char* f, ...) {
+    char b[160];
+    va_list a;
+    va_start(a, f);
+    vsnprintf(b, sizeof b, f, a);
+    va_end(a);
+    return b;
+}
+
+// Filas «etiqueta  valor» (etiqueta en la letra estrecha y apagada, valor en la de ancho fijo)
+struct Rows {
+    const D& d;
+    int x, y, w, lw, rh;
+    Rows(const D& dd, int x0, int y0, int ww, int labelW) : d(dd), x(x0), y(y0), w(ww), lw(labelW) {
+        rh = lineH(F.mono) + (SZ == Size::S ? 1 : 3);
+    }
+    void row(const char* k, const std::string& v, uint32_t c = col::TEXT, const lv_font_t* f = nullptr) {
+        const lv_font_t* vf = f ? f : F.mono;
+        if (k && *k) d.text(x, y + (lineH(vf) - lineH(F.lab)) / 2 + 1, k, F.lab, col::MUTED);
+        d.text(x + (k && *k ? lw : 0), y, v, vf, c, LEFT, w - (k && *k ? lw : 0));
+        y += (f ? lineH(f) + 2 : rh);
+    }
+};
+static int labelW() { return textW("WWWW", F.lab) + 6; }
+
+// Tiempo hasta la siguiente baliza, contando desde que llego el dato
+static int nextTx(const Ctx& c) {
+    const proto::View& v = c.m->view;
+    if (v.ntx < 0) return -1;
+    const int left = v.ntx - (int)((c.now - v.atMs) / 1000);
+    return left < 0 ? 0 : left;
+}
+static int heardAge(const Ctx& c, const proto::Heard& h) { return h.age + (int)((c.now - c.m->heardAtMs) / 1000); }
+
+// ================================================================ MAIN
+static void pMain(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const proto::View& v = m.view;
+    const int u = v.u;
+    title = "MAIN";
+    right = v.bm.empty() ? "" : v.bm;
+    const int sym = SZ == Size::S ? 36 : SZ == Size::M ? 44 : 60;
+    // indicativo con su simbolo; a la derecha, la siguiente baliza
+    if (v.sym.size() >= 1) { d.fill(0, 0, sym + 6, sym + 6, col::CARD, 8); symbol(d, 3, 3, sym, v.sym.size() > 1 ? v.sym[1] : '/', v.sym[0]); }
+    const int tx = sym + 14;
+    std::string call = !v.call.empty() ? v.call : (m.info.profile < (int)m.info.profiles.size() ? m.info.profiles[m.info.profile].call : std::string("TRACKER"));
+    d.text(tx, 0, call, F.boldL, col::TEXT, LEFT, d.w - tx - textW("TX 00m00s", F.mono) - 8);
+    std::string lab = m.info.profile < (int)m.info.profiles.size() ? m.info.profiles[m.info.profile].label : "";
+    if (!lab.empty()) d.text(tx, lineH(F.boldL), lab, F.lab, col::MUTED, LEFT, d.w - tx - textW("TX 00m00s", F.mono) - 8);
+    std::string nx;
+    uint32_t nc = col::CYAN;
+    if (v.bm == "M") { nx = "TX manual"; nc = col::MUTED; }
+    else if (v.txnow) { nx = "TX now"; nc = col::GREEN; }
+    else if (nextTx(c) >= 0) nx = (v.bm == "S" ? "TX<" : "TX ") + duration(nextTx(c));
+    else nx = "TX ---";
+    d.text(d.w, 2, nx, F.mono, nc, RIGHT);
+    if (!v.band.empty()) d.text(d.w, 2 + lineH(F.mono), v.band, F.lab, col::MUTED, RIGHT);
+
+    Rows r(d, 0, sym + 12, d.w, labelW());
+    if (c.ut) {
+        int y, mo, dd, h, mi, s;
+        civil(c.ut, y, mo, dd, h, mi, s);
+        r.row("UTC", fmt("%02d/%02d/%04d %02d:%02d", dd, mo, y, h, mi));
+    } else r.row("UTC", "--- no time ---", col::MUTED);
+    double lat, lon;
+    const bool have = ownPos(m, lat, lon);
+    if (!have) r.row("POS", v.ga ? "WAITING FOR GPS" : "GPS SLEEP", col::AMBER);
+    else {
+        const char* st = !v.ga ? "SLEEP" : m.gnss.fix ? "FIX" : "~";
+        r.row("POS", coord(lat, true, v.cf, 4) + " " + coord(lon, false, v.cf, 4), m.gnss.fix ? col::TEXT : col::AMBER);
+        (void)st;
+    }
+    const char q = m.gnss.hdop <= 0 ? '?' : m.gnss.hdop > 5 ? 'X' : m.gnss.hdop > 2 ? '-' : '+';
+    r.row("LOC", (have ? locator(lat, lon, 6) : std::string("------")) + "  " + (v.ga ? fmt("%02d sat %c", m.gnss.sats, q) : std::string("GPS off")));
+    if (!v.lrc.empty()) r.row("RX", v.lrc + "  " + age(v.lra + (int)((c.now - v.atMs) / 1000)), col::GREEN);
+    else r.row("RX", "---", col::MUTED);
+    if (m.msgUnread > 0) r.row("", fmt("** NEW MSG: %d **", m.msgUnread), col::AMBER);
+    else if (v.wl > 0) r.row("", fmt("** WLNK MAIL: %d **", v.wl), col::AMBER);
+    else if (v.ga && m.gnss.ok) {
+        const float crs = m.gnss.spd >= 3 ? m.gnss.crs : (v.hdg != proto::NA ? v.hdg : m.gnss.crs);
+        r.row("MOVE", fmt("%.0f%s  %s  %03.0f\xC2\xB0", altValue(m.gnss.alt, u), altUnit(u), speed(m.gnss.spd, u).c_str(), crs));
+    } else r.row("MOVE", "A=--- GPS sleeping", col::MUTED);
+    // con sitio debajo (2.8B): esfera hacia el destino de la brujula o la ultima estacion oida con posicion
+    const int room = d.h - r.y - 6;
+    if (room >= 100 && have) {
+        double tla = v.tla, tlo = v.tlo;
+        std::string who = v.tc;
+        if (tla == (double)proto::NA || who.empty())
+            for (const proto::Heard& s : m.heard) if (s.hasPos) { tla = s.lat; tlo = s.lon; who = s.call; break; }
+        if (tla != (double)proto::NA && !who.empty()) {
+            const double b = proto::bearingDeg(lat, lon, tla, tlo), km = proto::distanceKm(lat, lon, tla, tlo);
+            const bool hu = m.gnss.spd >= 3;
+            const int R = room / 2 - 10;
+            dial(d, R + 14, r.y + 6 + room / 2, R, hu ? m.gnss.crs : 0, true, (float)b, hu);
+            Rows q(d, 2 * R + 40, r.y + room / 2 - r.rh * 3 / 2, d.w - 2 * R - 40, labelW());
+            q.row("TO", who, col::AMBER, F.bold);
+            q.row("DIST", dist(km, u), col::GREEN);
+            q.row("BRG", fmt("%03.0f\xC2\xB0 ", b) + cardinal16(b));
+        }
+    }
+}
+
+// ================================================================ MESSAGES
+static void pMsgs(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    title = "MESSAGES";
+    right = m.msgUnread ? fmt("%d new", m.msgUnread) : fmt("%d", m.msgTot);
+    if (m.msgs.empty()) { d.text(d.w / 2, d.h / 2 - lineH(F.txt), "No messages", F.txt, col::MUTED, CENTER); return; }
+    const int rh = lineH(F.mono) + lineH(F.txt) + 6;
+    int y = 0;
+    for (const proto::Msg& g : m.msgs) {
+        if (y + rh > d.h) break;
+        const bool in = g.dir == 'R';
+        const uint32_t sc = g.st == 0 ? col::AMBER : g.st == 4 ? col::GREEN : g.st == 5 ? col::RED : g.st == 3 ? col::CYAN : col::MUTED;
+        d.fill(0, y, 4, rh - 4, sc, 2);
+        d.text(10, y, (in ? "< " : "> ") + g.call, F.mono, in ? col::TEXT : col::CYAN, LEFT, d.w / 2);
+        const char* st = g.st == 0 ? "NEW" : g.st == 2 ? "SENT" : g.st == 3 ? "WAIT ACK" : g.st == 4 ? "ACK OK" : g.st == 5 ? "NO ACK" : "";
+        if (*st) d.text(d.w, y + 2, st, F.lab, sc, RIGHT);
+        d.text(10, y + lineH(F.mono), g.text, F.txt, col::MUTED, LEFT, d.w - 10);
+        y += rh;
+    }
+}
+
+// ================================================================ LAST APRS
+static int lastIndex = 0;
+void setLastIndex(int i) { lastIndex = i; }
+
+static void pLast(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const int u = m.view.u;
+    title = "LAST APRS";
+    if (m.heard.empty()) {
+        right = "";
+        d.text(d.w / 2, d.h / 3, "No station heard yet", F.txt, col::MUTED, CENTER);
+        if (m.status.f) d.text(d.w / 2, d.h / 3 + lineH(F.txt) + 6, fmt("on %.3f MHz", m.status.f / 1e6), F.mono, col::CYAN, CENTER);
+        return;
+    }
+    if (lastIndex >= (int)m.heard.size()) lastIndex = 0;
+    const proto::Heard& s = m.heard[lastIndex];
+    right = fmt("%d/%d", lastIndex + 1, m.heardTot > (int)m.heard.size() ? m.heardTot : (int)m.heard.size());
+    const int sym = SZ == Size::S ? 40 : SZ == Size::M ? 52 : 72;
+    d.fill(0, 0, sym + 8, sym + 8, col::CARD, 10);
+    symbol(d, 4, 4, sym, s.symTable(), s.symCode());
+    const int tx = sym + 16;
+    d.text(tx, 0, s.call, F.boldL, col::TEXT, LEFT, d.w - tx - textW("00m", F.mono) - 6);
+    d.text(d.w, 2, age(heardAge(c, s)), F.mono, col::MUTED, RIGHT);
+    std::string kind = s.kind == "OBJ" && !s.cmt.empty() ? "OBJ " + s.cmt : s.kind + (s.dev.empty() ? "" : "  " + s.dev);
+    d.text(tx, lineH(F.boldL), kind, F.lab, col::MUTED, LEFT, d.w - tx);
+    double la, lo;
+    const bool me = ownPos(m, la, lo), brg = me && s.hasPos;
+    const double km = brg ? proto::distanceKm(la, lo, s.lat, s.lon) : 0, b = brg ? proto::bearingDeg(la, lo, s.lat, s.lon) : 0;
+    Rows r(d, 0, sym + 14, d.w, labelW());
+    const int dialR = SZ == Size::M ? (d.h - (sym + 14)) / 2 - 4 : 0;  // 3.5: a la derecha; 2.8B: debajo de las filas
+    if (dialR > 20) r.w = d.w - 2 * dialR - 12;
+    if (c.sub == 0) {
+        if (!s.hasPos) r.row("POS", "No position", col::MUTED);
+        else if (brg) r.row("DIST", dist(km, u) + "  " + cardinal16(b) + fmt(" %03.0f\xC2\xB0", b), col::GREEN);
+        else r.row("DIST", "--- no own GPS", col::MUTED);
+        if (s.hasPos) r.row(s.spd > 0 ? "MOVE" : "ALT", s.spd > 0 ? speed(s.spd, u) + fmt(" %03d\xC2\xB0 ", s.crs) + fmt("%.0f%s", altValue(s.alt, u), altUnit(u))
+                                                       : fmt("%.0f%s", altValue(s.alt, u), altUnit(u)));
+        r.row("SIG", sMeter(s.rssi) + fmt("  %d dBm  %.1f dB", s.rssi, s.snr), col::CYAN);
+        r.row("PKTS", fmt("%d  ", s.n) + (s.sts.empty() ? "" : s.sts));
+        if (!s.cmt.empty() && s.kind != "OBJ") r.row("", s.cmt, col::MUTED, F.txt);
+    } else {
+        if (s.hasPos) { r.row("LOC", locator(s.lat, s.lon, 8)); r.row("LAT", coord(s.lat, true, m.view.cf)); r.row("LON", coord(s.lon, false, m.view.cf)); }
+        else r.row("POS", "No position", col::MUTED);
+        if (s.wx.ok) {
+            std::string a;
+            if (s.wx.t != proto::NA) a += fmt("%.1f\xC2\xB0" "C ", s.wx.t);
+            if (s.wx.h != proto::NA) a += fmt("%.0f%% ", s.wx.h);
+            if (s.wx.p != proto::NA) a += fmt("%.0fhPa", s.wx.p);
+            r.row("WX", a, col::AMBER);
+            if (s.wx.ws != proto::NA) r.row("WIND", fmt("%03.0f\xC2\xB0 %.0f m/s", s.wx.wd == proto::NA ? 0.0f : s.wx.wd, s.wx.ws) + (s.wx.wg != proto::NA ? fmt(" G%.0f", s.wx.wg) : ""));
+        } else if (!s.cmt.empty()) r.row("CMT", s.cmt, col::MUTED, F.txt);
+        r.row("VIA", s.path.empty() ? "direct" : s.path, col::MUTED);
+    }
+    const bool hu = m.gnss.ok && m.gnss.spd >= 3;
+    const float up = hu ? m.gnss.crs : 0;
+    if (dialR > 20 && brg) dial(d, d.w - dialR - 4, sym + 14 + dialR + 2, dialR, up, true, (float)b, hu);
+    else if (SZ == Size::P && brg && d.h - r.y > 100) {
+        const int R = (d.h - r.y) / 2 - 12;
+        dial(d, d.w / 2, r.y + 8 + (d.h - r.y) / 2, R, up, true, (float)b, hu);
+    }
+}
+
+// ================================================================ STATIONS
+static void pList(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    title = "STATIONS";
+    right = fmt("%d", m.heardTot > (int)m.heard.size() ? m.heardTot : (int)m.heard.size());
+    if (m.heard.empty()) { d.text(d.w / 2, d.h / 3, "No stations heard yet", F.txt, col::MUTED, CENTER); return; }
+    double la, lo;
+    const bool me = ownPos(m, la, lo);
+    const int rh = SZ == Size::S ? 30 : SZ == Size::M ? 34 : 44, sym = rh - 6;
+    int y = 0;
+    for (size_t i = 0; i < m.heard.size() && y + rh <= d.h; i++, y += rh) {
+        const proto::Heard& s = m.heard[i];
+        if (i % 2 == 0) d.fill(0, y, d.w, rh - 1, col::CARD, 4);
+        symbol(d, 3, y + 3, sym, s.symTable(), s.symCode());
+        const int ty = y + (rh - lineH(F.mono)) / 2;
+        d.text(sym + 10, ty, s.call, F.mono, col::TEXT, LEFT, d.w * 4 / 10);
+        std::string dd = "---", bb = "";
+        if (me && s.hasPos) { dd = dist(proto::distanceKm(la, lo, s.lat, s.lon), m.view.u); bb = fmt("%03.0f\xC2\xB0", proto::bearingDeg(la, lo, s.lat, s.lon)); }
+        const int xa = d.w - textW("00m", F.mono);
+        d.text(d.w, ty, age(heardAge(c, s)), F.mono, col::MUTED, RIGHT);
+        if (SZ != Size::S) d.text(xa - 12, ty, bb, F.mono, col::CYAN, RIGHT);
+        d.text(SZ == Size::S ? xa - 8 : xa - 12 - textW("000\xC2\xB0", F.mono) - 12, ty, dd, F.mono, col::GREEN, RIGHT);
+    }
+}
+int listRowAt(int y) { const int rh = SZ == Size::S ? 30 : SZ == Size::M ? 34 : 44; return y / rh; }
+
+// ================================================================ GPS
+static void pGps(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const proto::View& v = m.view;
+    const int u = v.u;
+    title = "GPS";
+    const bool fix = v.ga && m.gnss.fix;
+    right = !v.ga ? "OFF" : !fix ? "NO FIX" : m.gnss.alt != 0 ? "3D" : "2D";
+    if (c.sub == 1) {                                               // cielo: posicion de los satelites y su senal
+        const int R = SZ == Size::P ? std::min(d.w / 2 - 8, (d.h - 4 * (lineH(F.mono) + 3) - 20) / 2) : (d.h - 8) / 2 - 2;
+        const int cx = SZ == Size::P ? d.w / 2 : R + 4, cy = R + 4;
+        skyPlot(d, cx, cy, R, m.sky);
+        int x = SZ == Size::P ? 0 : 2 * R + 16, y = SZ == Size::P ? 2 * R + 14 : 0;
+        const int w = d.w - x;
+        if (SZ == Size::S) {                                        // 1.69: solo usados / vistos y las barras
+            const int vis = (int)m.sky.sats.size();
+            d.text(x + w / 2, 0, fmt("%d/%d", m.sky.used >= 0 ? m.sky.used : m.gnss.sats, vis ? vis : v.inview), F.bold, col::TEXT, CENTER);
+            snrBars(d, x, lineH(F.bold) + 4, w, d.h - lineH(F.bold) - 6, m.sky);
+            return;
+        }
+        Rows r(d, x, y, SZ == Size::P ? w / 2 : w, labelW());
+        const int vis = (int)m.sky.sats.size();
+        r.row("SATS", fmt("%d/%d", m.sky.used >= 0 ? m.sky.used : m.gnss.sats, vis ? vis : v.inview));
+        if (m.sky.pd > 0) r.row("DOP", fmt("P%.1f H%.1f V%.1f", m.sky.pd, m.sky.hd, m.sky.vd));
+        if (m.sky.err > 0) r.row("ERR", fmt("%.1f m", m.sky.err));
+        if (!v.gt.empty()) r.row("GNSS", v.gt, col::CYAN);
+        if (SZ == Size::P) snrBars(d, w / 2 + 8, y, w / 2 - 8, d.h - y - 2, m.sky);
+        else snrBars(d, x, r.y + 4, w, d.h - r.y - 6, m.sky);
+        return;
+    }
+    Rows r(d, 0, 0, d.w, labelW());
+    double la, lo;
+    const bool have = ownPos(m, la, lo);
+    const char* t = fix ? "" : "~";
+    r.row("LAT", have ? t + coord(la, true, v.cf, 6) : std::string("waiting for fix"), fix ? col::TEXT : col::AMBER, F.monoL);
+    r.row("LON", have ? t + coord(lo, false, v.cf, 6) : std::string("---"), fix ? col::TEXT : col::AMBER, F.monoL);
+    if (!v.ga) {
+        r.row("LOC", have ? locator(la, lo, 8) : "--------");
+        r.row("OFF", "GPS off for " + age(v.goff + (int)((c.now - v.atMs) / 1000)), col::MUTED);
+        return;
+    }
+    r.row("LOC", (have ? locator(la, lo, 8) : std::string("--------")) + fmt("   A=%.0f%s", altValue(m.gnss.alt, u), altUnit(u)));
+    std::string sats = v.inview >= m.gnss.sats ? fmt("%d/%d", m.gnss.sats, v.inview) : fmt("%d", m.gnss.sats);
+    if (m.gnss.hdop > 0) r.row("SAT", sats + fmt("  HDOP %.1f ", m.gnss.hdop) + hdopQuality(m.gnss.hdop), m.gnss.hdop <= 2 ? col::GREEN : m.gnss.hdop <= 5 ? col::TEXT : col::AMBER);
+    else r.row("SAT", sats + "  HDOP ---");
+    if (fix) r.row("MOVE", speed(m.gnss.spd, u) + fmt("  %03.0f\xC2\xB0 ", m.gnss.crs) + cardinal16(m.gnss.crs));
+    else r.row("MOVE", "NO FIX (~ = last pos)", col::AMBER);
+    std::string utc = "--:--:--Z";
+    if (c.ut) { int y, mo, dd, h, mi, s; civil(c.ut, y, mo, dd, h, mi, s); utc = fmt("%02d:%02d:%02dZ", h, mi, s); }
+    r.row("UTC", utc + (v.gt.empty() ? "" : "  " + v.gt) + (fix ? fmt("  fix %us", (unsigned)(m.gnss.age / 1000)) : ""));
+}
+
+// ================================================================ COMPASS
+static void pCompass(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const proto::View& v = m.view;
+    const bool valid = v.hdg != proto::NA || m.sensors.heading >= 0;
+    const float hdg = v.hdg != proto::NA ? v.hdg : m.sensors.heading >= 0 ? m.sensors.heading : 0;
+    title = v.tc.empty() ? "COMPASS" : "TO " + v.tc;
+    right = (v.hs.empty() ? "---" : v.hs) + (v.mp ? "!" : "");
+    double la, lo;
+    const bool me = ownPos(m, la, lo), target = !v.tc.empty() && v.tla != (double)proto::NA && me;
+    double km = 0, brg = 0;
+    if (target) {
+        km = proto::distanceKm(la, lo, v.tla, v.tlo);
+        brg = wrap360(proto::bearingDeg(la, lo, v.tla, v.tlo) - (v.nt ? 0 : v.dec));
+    }
+    // 2.8B: esfera arriba y los datos en dos columnas debajo; 3.5 y 1.69: esfera a la derecha
+    const int rh = lineH(F.mono) + 3;
+    const int textH = std::max(lineH(F.lab) + lineH(F.big) + 8, 3 * rh + 4);
+    const int R = SZ == Size::P ? std::min(d.w / 2 - 16, (d.h - textH - 24) / 2) : SZ == Size::S ? std::min(d.h / 2 - 8, d.w * 26 / 100) : d.h / 2 - 8;
+    const int cx = SZ == Size::P ? d.w / 2 : d.w - R - 10, cy = SZ == Size::P ? R + 14 : d.h / 2;
+    dial(d, cx, cy, R, valid ? hdg : 0, target, (float)brg, valid);
+    const int x = 0, y = SZ == Size::P ? 2 * R + 26 : 0, w = SZ == Size::P ? d.w / 2 : cx - R - 12;
+    d.text(x, y, fmt("HDG %c", v.nt ? 'T' : 'M'), F.lab, col::MUTED);
+    const lv_font_t* big = v.tc.empty() ? F.huge : F.big;
+    const int yb = y + lineH(F.lab);
+    const int bw = d.text(x, yb, valid ? fmt("%03d", (int)std::lround(hdg) % 360) : std::string("---"), big, col::AMBER);
+    if (valid) d.text(x + bw + 8, yb + lineH(big) - lineH(F.boldL) - 4, cardinal16(hdg), F.boldL, col::TEXT);
+    else d.text(x, yb + lineH(big), "no heading", F.txt, col::MUTED);
+    if (v.tc.empty()) return;
+    Rows r(d, SZ == Size::P ? d.w / 2 : x, SZ == Size::P ? y : yb + lineH(big) + 4, w, SZ == Size::S ? 0 : labelW());
+    const bool narrow = SZ == Size::S;                               // 1.69: sin columna de etiquetas, como el tracker (B058 -60<)
+    if (!target) { r.row("", me ? "no target pos" : "no own pos", col::MUTED); return; }
+    if (valid) {
+        const double dl = wrap180(brg - hdg);
+        if (std::fabs(dl) < 5) r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f OK" : "%03.0f\xC2\xB0 ON COURSE", brg), col::GREEN);
+        else r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f %+.0f%s" : "%03.0f\xC2\xB0 %+.0f%s", brg, dl, dl > 0 ? ">" : "<"), col::AMBER);
+    } else r.row(narrow ? "" : "BRG", fmt(narrow ? "B%03.0f" : "%03.0f\xC2\xB0", brg));
+    if (km < 0.05) { r.row("", "ARRIVED", col::GREEN); return; }
+    r.row(narrow ? "" : "DIST", dist(km, v.u), col::GREEN);
+    if (v.ga && m.gnss.spd >= 2 && km / m.gnss.spd < 99) r.row(narrow ? "" : "ETA", (narrow ? "ETA " : "") + duration((int)(km / m.gnss.spd * 3600)));
+    else r.row(narrow ? "" : "ETA", narrow ? "ETA ---" : "---", col::MUTED);
+}
+
+// ================================================================ ALTIMETER
+static void pAlt(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const proto::View& v = m.view;
+    const int u = v.u;
+    title = "ALTIMETER";
+    right = v.as;
+    const bool have = v.alt != proto::NA || (m.gnss.fix && m.gnss.sats >= 4);
+    const float alt = v.alt != proto::NA ? v.alt : m.gnss.alt;
+    if (!have && v.ap.empty()) { d.text(d.w / 2, d.h / 3, "No altitude source", F.txt, col::MUTED, CENTER); d.text(d.w / 2, d.h / 3 + lineH(F.txt) + 4, "Wait for GPS fix", F.txt, col::MUTED, CENTER); return; }
+    const int bw = d.text(0, 0, have ? fmt("%.0f", altValue(alt, u)) : std::string("---"), F.huge, col::AMBER);
+    d.text(bw + 6, lineH(F.huge) - lineH(F.boldL) - 6, altUnit(u), F.boldL, col::TEXT);
+    const int xr = bw + 6 + textW("ft", F.boldL) + 16;
+    Rows r(d, xr, 4, d.w - xr, labelW());
+    r.row("VS", fmt(u == U_IMPERIAL ? "%+.0f %s/m" : "%+.1f %s/m", altValue(v.vs, u), altUnit(u)), v.vs > 0.5f ? col::GREEN : v.vs < -0.5f ? col::CYAN : col::TEXT);
+    if (v.qnh > 0) r.row("QNH", fmt("%.1f%s", v.qnh, v.qf.c_str()));
+    else if (m.sensors.qnh > 0) r.row("QNH", fmt("%.1f", m.sensors.qnh));
+    const int gy = lineH(F.huge) + 6;
+    if (v.ap.size() < 2) { d.text(0, gy + 4, "Collecting profile...", F.txt, col::MUTED); return; }
+    float lo = 1e9f, hi = -1e9f;
+    size_t hiI = 0;
+    for (size_t i = 0; i < v.ap.size(); i++) { if (v.ap[i] < lo) lo = (float)v.ap[i]; if (v.ap[i] > hi) { hi = (float)v.ap[i]; hiI = i; } }
+    d.text(0, gy, fmt("+%.0f  -%.0f   max %.0f  min %.0f", altValue(v.asc, u), altValue(v.dsc, u), altValue(hi, u), altValue(lo, u)), F.mono, col::TEXT, LEFT, d.w);
+    const int top = gy + lineH(F.mono) + 4, h = d.h - top - lineH(F.lab) - 2, w = d.w;
+    d.fill(0, top, w, h, col::CARD, 6);
+    float range = hi - lo;
+    if (range < 10) { const float mid = (hi + lo) / 2; lo = mid - 5; range = 10; }
+    const size_t n = v.ap.size();
+    auto px = [&](size_t i) { return 4.0f + i * (w - 8.0f) / (n - 1); };
+    auto py = [&](int a) { return top + h - 4.0f - (a - lo) * (h - 8.0f) / range; };
+    for (size_t i = 1; i < n; i++) {                                // relleno bajo la curva y la curva
+        d.fill((int)px(i - 1), (int)py(v.ap[i]), (int)(px(i) - px(i - 1)) + 1, (int)(top + h - 4 - py(v.ap[i])), col::GREEN, 0, LV_OPA_20);
+        d.line(px(i - 1), py(v.ap[i - 1]), px(i), py(v.ap[i]), SZ == Size::S ? 2 : 3, col::GREEN);
+    }
+    d.arc((int)px(hiI), (int)py(v.ap[hiI]), 4, 2, col::AMBER);
+    d.disc((int)px(n - 1), (int)py(v.ap[n - 1]), 4, col::GREEN);
+    const int span = (int)((n - 1) * (uint64_t)v.aps / 1000);
+    d.text(0, top + h + 1, span < 3600 ? fmt("-%d min", span / 60) : fmt("-%.1f h", span / 3600.0), F.lab, col::MUTED);
+    d.text(d.w, top + h + 1, "now", F.lab, col::MUTED, RIGHT);
+}
+
+// ================================================================ TELEMETRY
+static void allAlerts(const Ctx& c, std::vector<const plotter::Alert*>& out) {
+    for (const plotter::Alert& a : c.m->alerts) out.push_back(&a);
+    if (c.netAlerts)                                                // los que baja la pantalla, sin repetir los del tracker
+        for (const plotter::Alert& a : *c.netAlerts) {
+            bool dup = false;
+            for (const plotter::Alert& b : c.m->alerts) if (b.id == a.id) { dup = true; break; }
+            if (!dup && a.activeAt(c.ut)) out.push_back(&a);
+        }
+    std::stable_sort(out.begin(), out.end(), [](const plotter::Alert* a, const plotter::Alert* b) { return a->level > b->level; });
+}
+static void pAlerts(const D& d, const Ctx& c) {
+    std::vector<const plotter::Alert*> v;
+    allAlerts(c, v);
+    if (v.empty()) { d.text(d.w / 2, d.h / 3, "No official alerts", F.txt, col::MUTED, CENTER); return; }
+    const int rh = lineH(F.bold) + lineH(F.lab) + 8;
+    int y = 0;
+    for (const plotter::Alert* ap : v) {
+        const plotter::Alert& a = *ap;
+        if (y + rh > d.h) break;
+        d.fill(0, y, 6, rh - 4, levelColor(a.level), 2);
+        d.text(12, y, a.event, F.bold, col::TEXT, LEFT, d.w - 12);
+        d.text(12, y + lineH(F.bold), a.area, F.lab, col::MUTED, LEFT, d.w - 12);
+        y += rh;
+    }
+}
+static const plotter::SpaceWx* spaceOf(const Ctx& c) {
+    if (c.m->spaceOk && c.m->space.valid()) return &c.m->space;
+    if (c.netSpace && c.netSpace->valid()) return c.netSpace;
+    return nullptr;
+}
+static void pSpace(const D& d, const Ctx& c) {
+    const plotter::SpaceWx& s = *spaceOf(c);
+    const int bw = (d.w - 16) / 3, bh = lineH(F.big) + lineH(F.lab) + 8;
+    const char* nm[3] = {"G", "R", "S"};
+    const int v[3] = {s.g, s.r, s.s};
+    static const uint32_t SC[6] = {col::GREEN, 0xF6EB61, 0xFFC800, 0xFF9600, 0xFF0000, 0xC80000};
+    for (int i = 0; i < 3; i++) {
+        const int x = i * (bw + 8);
+        const uint32_t bc = v[i] > 0 ? SC[v[i] > 5 ? 5 : v[i]] : col::CARD;
+        d.fill(x, 0, bw, bh, bc, 8);
+        const uint32_t tc = v[i] > 0 ? 0x000000 : col::TEXT;
+        d.text(x + bw / 2, 2, v[i] >= 0 ? fmt("%s%d", nm[i], v[i]) : std::string(nm[i]) + "-", F.big, tc, CENTER);
+        d.text(x + bw / 2, 4 + lineH(F.big), i == 0 ? "Geomag." : i == 1 ? "Radio" : "Solar rad.", F.lab, v[i] > 0 ? 0x000000 : col::MUTED, CENTER);
+    }
+    Rows r(d, 0, bh + 8, d.w, labelW());
+    if (s.kpCount) r.row("KP", fmt("%.1f", s.kpNow()), s.kpNow() >= 5 ? col::RED : s.kpNow() >= 4 ? col::AMBER : col::GREEN);
+    if (s.sfi > 0) r.row("SFI", fmt("%.0f sfu", s.sfi));
+    if (!s.xray.empty()) r.row("XRAY", s.xray);
+    if (s.windKms > 0) r.row("WIND", fmt("%.0f km/s", s.windKms) + (s.bz < 999 ? fmt("  Bz %+.1f nT", s.bz) : ""));
+}
+
+static void pWx(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::Model& m = *c.m;
+    const proto::View& v = m.view;
+    title = "TELEMETRY";
+    if (c.sub == 1) { right = "ALERTS"; pAlerts(d, c); return; }
+    if (c.sub == 2) { right = "SPACE WX"; pSpace(d, c); return; }
+    const proto::Sensors& s = m.sensors;
+    const proto::NetWx& n = s.net;
+    // la red propia de la pantalla (internet o LAN) cuando al tracker le falta el dato
+    double lt = proto::NA, lh = -1, lp = -1, lws = -1, lwd = -1, lwg = -1;
+    const char* lsrc = nullptr;
+    if (c.store) {
+        using plotter::Key;
+        c.store->get(Key::AirTemp, c.now, lt); c.store->get(Key::Humidity, c.now, lh); c.store->get(Key::Pressure, c.now, lp);
+        if (c.store->get(Key::Tws, c.now, lws)) lws /= 1.94384;     // kn -> m/s
+        c.store->get(Key::Twd, c.now, lwd);
+        if (c.store->get(Key::Gust, c.now, lwg)) lwg /= 1.94384;
+        const plotter::Source so = c.store->source(lt != proto::NA ? Key::AirTemp : Key::Pressure, c.now);
+        if (so != plotter::Source::None && c.sourceName) lsrc = c.sourceName(so);
+    }
+    const bool sens = s.temp != proto::NA, net = n.ok, local = lsrc != nullptr;
+    right = sens ? (net ? "+NET" : "") : net ? "NET" : local ? lsrc : "";
+    if (!sens && !net && !local) {
+        Rows r(d, 0, 0, d.w, 0);
+        r.row("", "Sensor: none/no data", col::MUTED, F.txt);
+        r.row("", "Enable Telemetry in WebConfig", col::MUTED, F.txt);
+        r.row("", "BME280 / BMP280 / BME680", col::MUTED, F.txt);
+        r.row("", "or internet WX (app or Network tab)", col::MUTED, F.txt);
+        return;
+    }
+    // casillas: temperatura, humedad y presion
+    const float t = sens ? s.temp : n.ok && n.t != proto::NA ? n.t : (float)lt;
+    const float h = sens && s.hum >= 0 ? s.hum : n.ok && n.h >= 0 ? n.h : (float)lh;
+    const float p = v.msl > 0 ? v.msl : s.qnh > 0 ? s.qnh : s.press > 0 ? s.press : n.ok && n.p > 0 ? n.p : (float)lp;
+    const std::string tag = sens ? "" : net ? " (N)" : local ? std::string(" (") + lsrc + ")" : "";
+    const int tw = (d.w - 16) / 3, th = lineH(F.big) + lineH(F.lab) + 6;
+    struct T { const char* k; std::string val; uint32_t c; } tiles[3] = {
+        {"TEMP \xC2\xB0" "C", t != proto::NA ? fmt("%.1f", t) : std::string("--"), t >= 30 ? col::RED : t >= 24 ? col::AMBER : t <= 5 ? col::CYAN : col::TEXT},
+        {"HUM %", h >= 0 ? fmt("%.0f", h) : std::string("--"), col::TEXT},
+        {"hPa", p > 0 ? fmt("%.0f", p) : std::string("--"), col::TEXT}};
+    for (int i = 0; i < 3; i++) {
+        const int x = i * (tw + 8);
+        d.fill(x, 0, tw, th, col::CARD, 8);
+        d.text(x + tw / 2, 2, tiles[i].val, F.big, tiles[i].c, CENTER);
+        d.text(x + tw / 2, 2 + lineH(F.big), tiles[i].k, F.lab, col::MUTED, CENTER);
+    }
+    if (!tag.empty()) d.text(d.w, th + 2, tag, F.lab, col::AMBER, RIGHT);
+    Rows r(d, 0, th + 6, d.w, labelW());
+    if (t != proto::NA && h > 0) {
+        const float dp = dewPoint(t, h);
+        r.row("DEW", fmt("%.1f\xC2\xB0" "C   cloud base %.0f m", dp, cloudBaseM(t, dp)));
+    }
+    if (!v.fc.empty()) r.row(v.fcn ? "FC+N" : "FCST", v.fc, col::CYAN);
+    else if (!n.forecast.empty()) r.row("FC+N", n.forecast, col::CYAN);
+    if (v.d3 != proto::NA) r.row("3H", fmt("%+.1f hPa  ", v.d3) + v.trd, std::fabs(v.d3) >= 3 ? col::AMBER : col::TEXT);
+    else r.row("3H", "trend: wait", col::MUTED);
+    if (v.frost != proto::NA && v.frost <= 0) r.row("", fmt("FROST risk Tmin %+.0f\xC2\xB0" "C", v.frost), col::CYAN);
+    if (s.iaq >= 0) r.row("IAQ", fmt("%.0f ", s.iaq) + s.iaqLabel, s.iaq > 150 ? col::RED : s.iaq > 100 ? col::AMBER : col::GREEN);
+    else if (v.iaqw >= 0) r.row("IAQ", fmt("wait %dm", v.iaqw), col::MUTED);
+    if (!net && lws >= 0) r.row("WIND", fmt("%03.0f\xC2\xB0 %.1f m/s", lwd < 0 ? 0.0 : lwd, lws) + (lwg >= 0 ? fmt(" G%.1f", lwg) : "") + "  " + lsrc, col::MUTED);
+    if (net && n.ws >= 0) r.row("WIND", fmt("%03d\xC2\xB0 %.1f m/s", n.wd < 0 ? 0 : n.wd, n.ws) + (n.wg >= 0 ? fmt(" G%.1f", n.wg) : "") + (n.place.empty() ? "" : "  " + n.place), col::MUTED);
+}
+
+// ================================================================ CLOCK
+static const char* moonPhaseName(int p) {
+    static const char* const N[8] = {"New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"};
+    return N[p & 7];
+}
+static void pClock(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::View& v = c.m->view;
+    title = c.sub == 1 ? "SUN" : c.sub == 2 ? "MOON" : "CLOCK";
+    right = c.ut ? std::string(c.clockSrc && *c.clockSrc ? c.clockSrc : "SYS") : "NONE";
+    if (!c.ut) { d.text(d.w / 2, d.h / 3, "NO TIME", F.big, col::MUTED, CENTER); d.text(d.w / 2, d.h / 3 + lineH(F.big), "waiting for GPS / RTC", F.txt, col::MUTED, CENTER); return; }
+    const int off = v.tz;
+    const int64_t local = c.ut + off * 60;
+    double la = 0, lo = 0;
+    const bool me = ownPos(*c.m, la, lo);
+    if (c.sub == 0) {
+        int y, mo, dd, h, mi, s;
+        civil(local, y, mo, dd, h, mi, s);
+        const std::string hm = v.h24 ? fmt("%02d:%02d", h, mi) : fmt("%2d:%02d", h % 12 == 0 ? 12 : h % 12, mi);
+        const int w1 = textW(hm.c_str(), F.huge), w2 = textW("00", F.big);
+        const int x0 = (d.w - w1 - w2 - 6) / 2;
+        d.text(x0, 0, hm, F.huge, col::AMBER);
+        d.text(x0 + w1 + 6, lineH(F.huge) - lineH(F.big) - 2, fmt("%02d", s), F.big, col::TEXT);
+        if (!v.h24) d.text(x0 + w1 + 6, 0, h >= 12 ? "PM" : "AM", F.lab, col::MUTED);
+        Rows r(d, 0, lineH(F.huge) + 6, d.w, labelW());
+        r.row("", fmt("%s %02d/%02d/%04d", weekday(local), dd, mo, y), col::TEXT, F.boldL);
+        int uy, umo, ud, uh, umi, us;
+        civil(c.ut, uy, umo, ud, uh, umi, us);
+        std::string zone = !v.zn.empty() ? fmt("%s %+d", v.zn.c_str(), off / 60) : off ? (off % 60 ? fmt("UTC%+d:30", off / 60) : fmt("UTC%+d", off / 60)) : "";
+        r.row("UTC", fmt("%02d:%02d  ", uh, umi) + zone);
+        if (me) {
+            const SunInfo su = sun(c.ut, la, lo);
+            const MoonInfo mn = moon(c.ut, la, lo);
+            if (su.polarDay || su.polarNight) r.row("SUN", su.polarDay ? "polar day" : "polar night", col::AMBER);
+            else r.row("SUN", hhmm(su.riseMin, off) + "-" + hhmm(su.setMin, off) + fmt("  %dh%02d", su.dayLenMin / 60, su.dayLenMin % 60), col::AMBER);
+            r.row("MOON", fmt("%d%%%c ", (int)std::lround(mn.lit * 100), mn.waxing ? '+' : '-') + (mn.hasRise ? hhmm(mn.riseMin, off) : std::string("--:--")) + "-" +
+                              (mn.hasSet ? hhmm(mn.setMin, off) : std::string("--:--")), col::MOON);
+            const int room = d.h - r.y - lineH(F.lab) - 8;
+            if (room >= 90) {                                       // con sitio (2.8B): el sol y la luna dibujados
+                const int rr = std::min(room / 2 - 6, d.w / 6);
+                const int y0 = r.y + 6 + room / 2;
+                sunIcon(d, d.w / 4, y0, rr * 2 / 3);
+                moonDisc(d, d.w * 3 / 4, y0, rr, mn.lit, mn.waxing, la < 0);
+                d.text(d.w / 4, y0 + rr + 6, fmt("el %+.0f\xC2\xB0", su.alt), F.lab, su.alt > 0 ? col::AMBER : col::MUTED, CENTER);
+                d.text(d.w * 3 / 4, y0 + rr + 6, moonPhaseName(mn.phase8), F.lab, col::MOON, CENTER);
+            }
+        }
+        return;
+    }
+    if (!me) { d.text(d.w / 2, d.h / 3, "No position", F.txt, col::MUTED, CENTER); return; }
+    const int R = SZ == Size::S ? 30 : SZ == Size::M ? 44 : 70;
+    const int cx = d.w - R - 10, cy = R + 12;
+    Rows r(d, 0, 0, cx - R - 14, labelW());
+    if (c.sub == 1) {
+        const SunInfo su = sun(c.ut, la, lo);
+        sunIcon(d, cx, cy, R * 2 / 3);
+        if (su.polarDay || su.polarNight) r.row("", su.polarDay ? "Polar day" : "Polar night", col::AMBER, F.boldL);
+        else {
+            r.row("RISE", hhmm(su.riseMin, off), col::AMBER, F.monoL);
+            r.row("SET", hhmm(su.setMin, off), col::AMBER, F.monoL);
+            r.row("DAY", fmt("%dh%02dm", su.dayLenMin / 60, su.dayLenMin % 60));
+        }
+        r.w = d.w;
+        r.row("NOON", hhmm(su.noonMin, off));
+        if (su.civilDawn >= 0) r.row("CIVIL", hhmm(su.civilDawn, off) + "-" + hhmm(su.civilDusk, off));
+        r.row("POS", fmt("el %+.1f\xC2\xB0  az %03.0f\xC2\xB0 ", su.alt, su.az) + cardinal16(su.az), su.alt > 0 ? col::GREEN : col::MUTED);
+    } else {
+        const MoonInfo mn = moon(c.ut, la, lo);
+        moonDisc(d, cx, cy, R, mn.lit, mn.waxing, la < 0);
+        r.row("", moonPhaseName(mn.phase8), col::MOON, F.boldL);
+        r.row("LIT", fmt("%d%% %s", (int)std::lround(mn.lit * 100), mn.waxing ? "waxing" : "waning"));
+        r.row("AGE", fmt("%.1f days", mn.age));
+        r.w = d.w;
+        r.row("RISE", mn.hasRise ? hhmm(mn.riseMin, off) : std::string("--:--"));
+        r.row("SET", mn.hasSet ? hhmm(mn.setMin, off) : std::string("--:--"));
+        r.row("POS", fmt("el %+.1f\xC2\xB0  az %03.0f\xC2\xB0", mn.alt, mn.az), mn.alt > 0 ? col::GREEN : col::MUTED);
+        r.row("DIST", fmt("%.0f km", mn.distKm), col::MUTED);
+    }
+}
+
+// ================================================================ otras paginas: el texto de la pantalla del tracker
+static void pText(const D& d, const Ctx& c, int page, std::string& title, std::string& right) {
+    const proto::Screen& s = c.m->screen;
+    title = pageTitle(page);
+    right = "";
+    if (!s.ok || s.p != page) { d.text(d.w / 2, d.h / 3, "Waiting for the tracker...", F.txt, col::MUTED, CENTER); return; }
+    if (!s.title.empty()) title = s.title;
+    right = s.right;
+    int y = 0;
+    for (const std::string& row : s.rows) {
+        if (y + lineH(F.mono) > d.h) break;
+        d.text(0, y, row, F.mono, col::TEXT, LEFT, d.w);
+        y += lineH(F.mono) + 2;
+    }
+}
+
+// ================================================================
+int subViews(int page, const Ctx& c) {
+    switch (page) {
+        case P_LAST: return 2;
+        case P_GPS: return 2;
+        case P_CLOCK: return 3;
+        case P_WX: return spaceOf(c) ? 3 : 2;
+        default: return 1;
+    }
+}
+
+bool nativePage(int p) {
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK;
+}
+
+void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
+    switch (page) {
+        case P_MAIN: pMain(d, c, title, right); break;
+        case P_MSG: pMsgs(d, c, title, right); break;
+        case P_LAST: pLast(d, c, title, right); break;
+        case P_LIST: pList(d, c, title, right); break;
+        case P_GPS: pGps(d, c, title, right); break;
+        case P_COMPASS: pCompass(d, c, title, right); break;
+        case P_ALT: pAlt(d, c, title, right); break;
+        case P_WX: pWx(d, c, title, right); break;
+        case P_CLOCK: pClock(d, c, title, right); break;
+        default: pText(d, c, page, title, right); break;
+    }
+}
+
+}  // namespace tscr

@@ -67,4 +67,11 @@ bool sdSelect(bool on);
 
 // Luz de fondo, 0..100 (0 = apagada).
 void setBacklight(int percent);
+
+// Reloj propio de la placa (PCF85063 en 0x51 de las 1.69, 2.8B y 3.5): hora Unix UTC. false si no hay reloj o perdio la hora.
+bool rtcGet(int64_t& t);
+bool rtcSet(int64_t t);
+// Bateria de la propia pantalla (1.69: divisor en GPIO1; 3.5: AXP2101). -1 = sin bateria o sin dato.
+int batteryPct();
+bool charging();
 }

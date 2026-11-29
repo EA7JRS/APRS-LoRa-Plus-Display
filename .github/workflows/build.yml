@@ -59,6 +59,8 @@ jobs:
                   /tmp/test_protocol
                   g++ -std=c++17 -Wall -Wextra -Werror -I src -I lib/plotter_core/src -I "$AJ" test/test_extra.cpp src/rotor_proto.cpp src/dxcluster.cpp src/wxc7.cpp lib/plotter_core/src/astro.cpp lib/plotter_core/src/celnav.cpp lib/plotter_core/src/geo.cpp src/wxwarn.cpp lib/plotter_core/src/gunzip.cpp -o /tmp/test_extra
                   /tmp/test_extra
+                  g++ -std=c++17 -Wall -Wextra -Werror -I src -I lib/plotter_core/src test/test_tscr.cpp src/tscr_fmt.cpp lib/plotter_core/src/astro.cpp lib/plotter_core/src/celnav.cpp lib/plotter_core/src/geo.cpp -o /tmp/test_tscr
+                  /tmp/test_tscr
 
             - name: Pruebas del reloj (PC)
               run: |

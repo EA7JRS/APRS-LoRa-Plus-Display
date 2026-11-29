@@ -162,6 +162,19 @@ int main() {
     CHECK(m.spaceOk && m.space.g == 3 && m.space.kpCount == 3 && m.space.kpNow() == 7 && m.space.xray == "M2.4" && m.space.sfi == 182);
     CHECK(proto::applyEvent(m, R"J({"e":"alertsv","v":8,"n":0,"max":-1})J") && m.alerts.empty() && m.alertsVer == 8);
     CHECK(proto::cmdAlerts(0, 12) == "{\"c\":\"alerts\",\"from\":0,\"cnt\":12}\n");
+    // Datos de las paginas del tracker (evento view) para la pantalla del tracker en las placas pequenas
+    m.now = 5000;
+    CHECK(proto::applyEvent(m, R"J({"e":"info","v":1,"caps":{"view":1}})J") && m.info.capView == 1);
+    CHECK(proto::applyEvent(m, R"J({"e":"view","p":13,"cur":0,"home":0,"vis":[0,1,9,10,11,12,13,14,15,16,17],"aprs":true,"u":0,"cf":0,"bat":"87%","sos":false,"t":1795000000,"bm":"S","ntx":135,"call":"EA7JRS-7","sym":">/","ga":true,"lrc":"EA7ABC-9","lra":42,"band":"Eu","inview":14,"gt":"GEB","tz":60,"dst":false,"zn":"CET","ts":"GPS","h24":true,"hdg":118.2,"hs":"GPS","nt":true,"dec":0.8,"tc":"EA7JRS-9","tla":37.2,"tlo":-3.9,"tsy":">/","as":"BARO","alt":512.4,"vs":1.5,"asc":120,"dsc":80,"qnh":1015.2,"qf":"","aps":30000,"ap":[500,505,512],"fc":"Fair, stable","fcn":false,"msl":1016.1,"d3":-0.4,"trd":"steady"})J"));
+    CHECK(m.view.ok && m.view.atMs == 5000 && m.view.vis.size() == 11 && m.view.vis[2] == 9 && m.view.bm == "S" && m.view.ntx == 135);
+    CHECK(m.view.t == 1795000000 && m.view.tz == 60 && m.view.zn == "CET" && m.view.lrc == "EA7ABC-9" && m.view.lra == 42);
+    CHECK(m.view.hdg > 118.1f && m.view.tc == "EA7JRS-9" && m.view.tla > 37.1 && m.view.tlo < -3.8 && m.view.tsy == ">/");
+    CHECK(m.view.ap.size() == 3 && m.view.ap[2] == 512 && m.view.aps == 30000 && m.view.fc == "Fair, stable" && m.view.d3 < 0);
+    m.now = 7000;
+    CHECK(proto::applyEvent(m, R"J({"e":"view","p":-1,"cur":0,"vis":[0],"bm":"M"})J"));     // sin perfil: se conserva el ultimo
+    CHECK(m.view.ap.size() == 3 && m.view.apAtMs == 5000 && m.view.ntx == -1 && m.view.bm == "M" && m.view.hdg == proto::NA && m.view.tla == (double)proto::NA && m.view.tc.empty());
+    CHECK(proto::cmdView(13) == "{\"c\":\"view\",\"p\":13}\n" && proto::cmdSubView(2) == "{\"c\":\"sub\",\"view\":2}\n");
+
     printf("%d comprobaciones, %d fallos\n", total, fails);
     return fails ? 1 : 0;
 }

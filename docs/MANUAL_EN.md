@@ -60,10 +60,31 @@ On the large screens the tabs have text on the left; on the small ones they are 
 | **Messages** | The tracker's APRS messages and sending with the touch keyboard |
 | **Sensors** | Battery, temperature, humidity, pressure, QNH, barometric altitude, heading; wind with Beaufort; *Official alerts* and *Space weather* cards |
 | **SAT / Rotor** | Current satellite (azimuth, elevation, range) and the tracker's rotor target |
-| **Mirror** | Mirror of the tracker screen |
+| **Mirror** / **Tracker** | Mirror of the tracker screen; on the 3.5, 2.8B and 1.69 it is called *Tracker* and opens the tracker screen (section 4.1) |
 | **DAPNET** | Pages received by the tracker in DAPNET mode |
 | **Network** | Boat network, internet and alerts (section 6) |
 | **Settings** | Tracker PIN and address, forget pairing, backlight, palette (*Theme*: the app's or the rotor's, applied after a restart) and *Link > Clock* (UTC time and where it comes from) |
+
+### 4.1 Tracker screen (3.5, 2.8B and 1.69)
+
+The tracker's pages, drawn by the screen itself at its own resolution and in colour. It is not a mirror: the tracker sends only the data the screen does not have (position, sensors, heard stations, messages, alerts, beacon and compass state: `view` command, firmware with `caps.view`). The screen provides the rest:
+
+- **Time**: its PCF85063 clock, corrected with the tracker's GPS or with NTP when it has Wi-Fi.
+- **Sun, moon, locator, distances and bearings**: it computes them.
+- **Internet or local network weather, alerts and space weather**: from its Network tab when the tracker has none.
+- **Its own battery**: bottom right (3.5 and 1.69).
+
+The 1.69 and the 2.8B open it at start-up; on the 3.5 use the *Tracker* tab. The last choice is remembered.
+
+| Gesture | What it does |
+|---|---|
+| ◀ / ▶, or swipe | Previous / next page (only those the tracker's mode has) |
+| Tap the page | Another view: LAST APRS summary / detail, GPS data / sky, TELEMETRY sensors / alerts / space weather, CLOCK clock / sun / moon. On STATIONS it opens the tapped station |
+| OK | Page menu: the same options as the tracker's long press (`actlist` / `act`) |
+| Hold OK | The mode's home page |
+| Tap the header | Back to the tabs |
+
+Pages drawn here: MAIN, MESSAGES, LAST APRS, STATIONS, GPS (with the sky and each satellite's signal), COMPASS (sat-aprs style dial with the bearing to the target), ALTIMETER (with the profile), TELEMETRY and CLOCK. The other mode pages (MORSE, SATELLITE, DAPNET, AIS, FM...) show for now as the text of the tracker screen.
 
 ## 5. Radio-style interface (7B v2 and LCD-7 v2)
 

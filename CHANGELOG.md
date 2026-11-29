@@ -1,5 +1,16 @@
 # Changelog
 
+## Sin publicar
+
+- **Pantalla del tracker en la 1.69, 2.8B y 3.5** (rama `pantalla-remota`; Manuel: «todo con datos»): las páginas del tracker dibujadas por la propia pantalla a su resolución y con la paleta de la app. Sale sola al arrancar en la 1.69 y la 2.8B; en la 3.5, desde la pestaña *Tracker*, que sustituye a *Mirror*. Navegación con ◀ / ▶ o deslizando el dedo; OK abre el menú de la página, con las opciones de la pulsación larga del tracker. Páginas propias: MAIN, MESSAGES, LAST APRS, STATIONS, GPS + cielo, COMPASS (esfera estilo sat-aprs), ALTIMETER con perfil, TELEMETRY + avisos + tiempo espacial, y CLOCK + sol + luna. El resto de páginas, de momento, como texto de la pantalla del tracker.
+- Del tracker solo llega lo que la pantalla no tiene (evento `view`, firmware con `caps.view`). Lo demás lo pone ella:
+  - **Hora**: su RTC PCF85063, puesto en hora con el GPS del tracker o con NTP.
+  - **Sol, luna, locator, distancias y rumbos**: los calcula ella.
+  - **Tiempo, avisos y tiempo espacial**: los de su propia red (pestaña Network) si el tracker no los tiene.
+  - **Batería**: la de la pantalla (AXP2101 en la 3.5, divisor en la 1.69).
+- Pruebas: `test/test_tscr.cpp` (59 comprobaciones) y 8 más del evento `view` en `test_protocol.cpp` (128). Vista previa en el PC con LVGL 9.6 real, revisada con ASan y UBSan.
+- **Sin probar en las placas.**
+
 ## 5.5.1
 
 - **Pantalla remota del rotor al día con la caja**: la caja APRS LoRa+ Rotor gana en la 5.5.1 el soporte GPS (gpsd / NMEA en red y u-blox local por UART, con filtro de equipo parado y static hold) y la compensación de actitud también en sus placas ESP32. El Display, que es su pantalla remota, lee ahora esos campos del protocolo de control (`gps.held` en el evento `info`, `att` en el evento `pos`) y los muestra en la pantalla **Rotor box**: fila **GPS** con «fijo (parado)» o «en vivo», y fila **ATTITUDE** con escora / cabeceo / giro del mástil (o «off»). El Display no lleva ese código (vive en el firmware del rotor, `RotorCore`); solo lo refleja.

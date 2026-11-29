@@ -18,6 +18,7 @@
 #include "wxcalc.h"     // punto de rocio, sensacion termica
 #include "tracker_link.h"
 #include "ui_assets.h"
+#include "tscr.h"
 #include <lvgl.h>
 #include <cctype>
 #include <cmath>
@@ -510,6 +511,13 @@ static void onTab(lv_event_t*) {
     uint32_t t = lv_tabview_get_tab_active(tabs);
     if (t == 1) trk::send(proto::cmdHeard(0, 12));
     if (t == 2) trk::send(proto::cmdMsgs(0, 10));
+#ifdef TSCR_ENABLED
+    if (t == 5) {                                                   // placas pequenas: la pantalla del tracker en lugar del espejo
+        lv_tabview_set_active(tabs, 0, LV_ANIM_OFF);
+        tscr::show();
+        return;
+    }
+#endif
     if (t == 5) trk::send(proto::cmdScreen(2)); else trk::send(proto::cmdScreen(0));
     if (t == 6) trk::send(proto::cmdSimple("dapnet"));
 }
@@ -1240,7 +1248,13 @@ void begin(proto::Model* model, int theme, void (*onThemeChange)(int)) {
     lv_obj_set_style_text_font(bar, L.fTab, 0);
     struct { const char* text; const char* icon; lv_obj_t** tab; } T[] = {
         {"Status", LV_SYMBOL_HOME, &tabDash}, {"Heard", LV_SYMBOL_LIST, &tabHeard}, {"Messages", LV_SYMBOL_ENVELOPE, &tabMsgs},
-        {"Sensors", LV_SYMBOL_BATTERY_FULL, &tabSens}, {"SAT / Rotor", LV_SYMBOL_GPS, &tabSat}, {"Mirror", LV_SYMBOL_EYE_OPEN, &tabMirror},
+        {"Sensors", LV_SYMBOL_BATTERY_FULL, &tabSens}, {"SAT / Rotor", LV_SYMBOL_GPS, &tabSat}, 
+#ifdef TSCR_ENABLED
+        {"Tracker", LV_SYMBOL_EYE_OPEN, &tabMirror},
+#else
+        {"Mirror", LV_SYMBOL_EYE_OPEN, &tabMirror},
+#endif
+
         {"DAPNET", LV_SYMBOL_BELL, &tabPages}, {"Network", LV_SYMBOL_WIFI, &tabNet}, {"Settings", LV_SYMBOL_SETTINGS, &tabSet}};
     for (auto& t : T) *t.tab = lv_tabview_add_tab(tabs, L.tabIcons ? t.icon : t.text);
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
@@ -1267,6 +1281,12 @@ void begin(proto::Model* model, int theme, void (*onThemeChange)(int)) {
     setupTable(tblPages, colsPages);
 
     showSplash(scr);
+    tscr::setNetAlerts(&netAlerts, &netSpace);
+    tscr::setLocal(&boat::store(), boat::sourceName);
+    tscr::setClockSource([]() -> const char* {
+        const tsync::Status st = tsync::status();
+        return st.source == plotter::TimeSource::None ? (tsync::now() ? "SYS" : "") : plotter::timeSourceName(st.source);
+    });
 }
 
 // ---------- actualizacion ----------
@@ -1282,6 +1302,15 @@ static std::string modeName(int id) {
 
 void update() {
     if (!M) return;
+    // pantalla del tracker: se abre sola al acabar la bienvenida si estaba abierta (o es la de serie de la placa)
+    if (lv_screen_active() == scr && tscr::startPending()) tscr::show();
+    if (tscr::active()) {                                           // las pestanas no se ven: solo la ventana de avisos (capa superior)
+        tscr::update();
+        static uint32_t tWin = 0;
+        const uint32_t n = lv_tick_get();
+        if (n - tWin >= 1000) { tWin = n; checkAlertWin(); }
+        return;
+    }
     char b[512];
     const trk::State s = trk::state();
     const bool linked = s == trk::State::Linked;

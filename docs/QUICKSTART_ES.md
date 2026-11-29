@@ -41,5 +41,6 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | Rotor | SAT / Rotor | ROTOR |
 | Avisos oficiales | Sensors | [F] > WARNINGS |
 | Mapa | — | MAP |
+| Pantalla del tracker (3.5, 2.8B, 1.69) | Tracker (◀ ▶ páginas, OK menú, tocar la página otra vista, la cabecera vuelve) | — |
 
 Esfera del rotor: azul = posición, ámbar = objetivo, verde = rumbo del tracker en marcha, rojo = topes.

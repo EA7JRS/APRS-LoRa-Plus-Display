@@ -1,0 +1,33 @@
+/*
+ * Copyright (C) 2026 Manuel - EA7JRS
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Pantalla del tracker (placas pequenas 1.69, 2.8B y 3.5): las paginas del tracker dibujadas aqui con sus datos (BLE) y los de
+ * la propia pantalla (reloj, red). Cabecera como la del tracker (bateria, titulo, dato de la derecha), la pagina, puntos de
+ * pagina y tres teclas: anterior, OK (menu de la pagina, como la pulsacion larga del tracker) y siguiente. Tocar la cabecera
+ * vuelve a la interfaz de pestanas; tocar la pagina cambia de vista (GPS / cielo, reloj / sol / luna...).
+ */
+#pragma once
+#include "protocol.h"
+#include "store.h"
+
+#if defined(BOARD_LCD35) || defined(BOARD_LCD28B) || defined(BOARD_LCD169) || defined(TSCR_PREVIEW)
+#define TSCR_ENABLED 1
+#endif
+
+namespace tscr {
+// startOn: abrir al acabar la bienvenida; save: guarda la eleccion (se llama al entrar y al salir)
+void begin(proto::Model* model, bool startOn, void (*save)(bool on));
+void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source));   // red propia (pestana Network)
+void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space);
+void setClockSource(const char* (*fn)());   // GPS / NTP / RTC (tsync)
+void show();                    // pasa a la pantalla del tracker
+void hide();                    // vuelve a las pestanas
+bool active();
+bool startPending();            // hay que abrirla al acabar la bienvenida (la llama ui.cpp una vez)
+void update();                  // unas veces por segundo (desde ui::update)
+bool wantsHeard();              // pagina de estaciones a la vista: refrescar heard mas a menudo
+bool wantsMsgs();
+void goPage(int page);          // para el arnes del PC
+void setSub(int sub);
+}  // namespace tscr

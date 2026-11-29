@@ -31,7 +31,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 | Messages | Registro de mensajes APRS y envío con teclado táctil (`msg`) |
 | Sensors | Batería, temperatura, humedad, presión, QNH, altitud barométrica, rumbo; avisos oficiales y tiempo espacial |
 | SAT / Rotor | Satélite en curso (azimut, elevación, distancia) y objetivo del rotor |
-| Mirror | Espejo de la pantalla del tracker (`screen`) |
+| Mirror / Tracker | Espejo de la pantalla del tracker (`screen`); en la 3.5, 2.8B y 1.69, **pantalla del tracker**: sus páginas dibujadas aquí con sus datos (`view`), el reloj, la red y la batería propios de la pantalla |
 | DAPNET | Avisos recibidos por el tracker en modo DAPNET |
 | Network | Datos del barco de la red local (posición, velocidad, rumbo, sonda, viento con Beaufort, aire con rocío y sensación, sol y luna, AIS con CPA) con su origen, estado de la WiFi y del servidor, y su configuración |
 | Settings | PIN del tracker, dirección del tracker, olvidar emparejamiento, luz de fondo, paleta (*Theme*), hora (*Link > Clock*) |

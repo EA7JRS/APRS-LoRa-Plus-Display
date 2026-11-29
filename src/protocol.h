@@ -30,6 +30,7 @@ struct Info {
     int mode = 0;
     bool capOta = false, capRotor = false, capNmea = false, capCw = false, capDapnet = false, capRkey = false, capGpsaid = false;
     bool capM17 = false, capFm = false, capSatFav = false, capSatFm = false, capWxnet = false, capAis = false, capNetreq = false;
+    int capView = 0;                        // orden "view" (datos de las paginas para dibujarlas aqui)
     std::string radio = "lora", bcast = "none";
     int satMax = 64000;
     std::vector<std::string> modeNames;     // nombre por posicion
@@ -156,6 +157,24 @@ struct Vessel {
     float sog = -1, cog = -1, nm = -1, cpa = -1, tcpa = -1, draught = -1;
 };
 
+// Datos de las paginas del tracker para dibujarlas aqui (orden / evento "view", caps.view; solo lo que no va en otros eventos)
+struct View {
+    bool ok = false;
+    uint32_t atMs = 0;                      // cuando llego (Model::now)
+    int cur = 0, home = 0;                  // pagina del tracker y la de entrada del modo
+    std::vector<int> vis;                   // paginas que tiene el modo de ahora, en orden
+    bool aprs = true, sos = false, ga = true, txnow = false, dst = false, h24 = true, nt = true, mp = false, fcn = false, d3n = false;
+    int u = 0, cf = 0;                      // unidades (0 metrico, 1 imperial, 2 nautico), formato de coordenadas
+    std::string bat, bm, call, sym, band, gt, zn, ts, hs, tc, tsy, as, qf, fc, trd;
+    int64_t t = 0;                          // hora Unix del tracker si es buena (GPS, NTP o DAPNET; 0 = no): corrige el RTC de aqui
+    int ntx = -1, goff = -1, lra = -1, wl = 0, inview = -1, tz = 0, aps = 0, iaqw = -1;
+    std::string lrc;
+    float hdg = NA, dec = 0, alt = NA, vs = 0, asc = 0, dsc = 0, qnh = -1, msl = -1, d3 = NA, frost = NA;
+    double tla = NA, tlo = NA;              // posicion del destino de la brujula
+    std::vector<int> ap;                    // perfil de altitud (m), el mas antiguo primero; paso aps ms
+    uint32_t apAtMs = 0;
+};
+
 struct Action { std::string n, l; bool ok = true; };
 struct ActionPage { int p = 0; std::string title; std::vector<Action> items; };
 
@@ -181,6 +200,7 @@ struct Model {
     Rot rot;
     Targets targets;
     Screen screen;
+    View view;
     std::vector<Page> pages;
     Leds leds;
     Rf rf;
@@ -247,6 +267,8 @@ std::string cmdMode(int mode);
 std::string cmdProfile(int i);
 std::string cmdLora(int i);
 std::string cmdScreen(int every, int page = -1);
+std::string cmdView(int page);              // datos de las paginas (p = pagina para lo pesado: perfil de altitud)
+std::string cmdSubView(int sec);            // 'view' cada sec segundos (0 = parar)
 std::string cmdSatSel(int i);
 std::string cmdAct(const std::string& name);
 // Texto largo por trozos (cfgset, satdata): begin, trozos de <= 180 caracteres sin cortar UTF-8, end. Se manda uno y se espera el 'ok'.

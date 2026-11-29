@@ -111,7 +111,7 @@ bool applyEvent(Model& m, const char* text) {
         i.capOta = c["ota"] | false; i.capRotor = c["rotor"] | false; i.capNmea = c["nmea"] | false; i.capCw = c["cw"] | false;
         i.capDapnet = c["dapnet"] | false; i.capRkey = c["rkey"] | false; i.capGpsaid = c["gpsaid"] | false; i.capM17 = c["m17"] | false;
         i.capFm = c["fm"] | false; i.capSatFav = c["satFav"] | false; i.capSatFm = c["satFm"] | false; i.capWxnet = c["wxnet"] | false;
-        i.capAis = c["ais"] | false; i.capNetreq = c["netreq"] | false;
+        i.capAis = c["ais"] | false; i.capNetreq = c["netreq"] | false; i.capView = c["view"] | 0;
         i.radio = S(c["radio"], "lora"); i.bcast = S(c["bcast"], "none"); i.satMax = c["satMax"] | 64000;
         for (JsonObjectConst o : d["modes"].as<JsonArrayConst>()) { i.modeIds.push_back(o["m"] | 0); i.modeNames.push_back(S(o["n"])); }
         i.profile = d["profile"] | 0; i.lora = d["lora"] | 0;
@@ -231,6 +231,31 @@ bool applyEvent(Model& m, const char* text) {
         t.ok = true; t.sel = d["sel"] | -1; t.src = d["src"] | 0; t.ff = S(d["ff"]); t.fm = d["fm"] | 0; t.pr = d["pr"] | false; t.pm = d["pm"] | 0;
         for (JsonObjectConst o : d["items"].as<JsonArrayConst>())
             t.items.push_back({o["i"] | 0, S(o["n"]), o["lat"] | 0.0, o["lon"] | 0.0, o["alt"] | 0, o["f"] | 0u});
+    } else if (!strcmp(e, "view")) {
+        View& v = m.view;
+        std::vector<int> ap = std::move(v.ap);              // el perfil solo llega cuando se pide la pagina ALTIMETER
+        const uint32_t aps = v.aps, apAt = v.apAtMs;
+        v = View();
+        v.ok = true; v.atMs = m.now;
+        v.cur = d["cur"] | 0; v.home = d["home"] | 0;
+        for (JsonVariantConst x : d["vis"].as<JsonArrayConst>()) v.vis.push_back(x | 0);
+        v.aprs = d["aprs"] | true; v.u = d["u"] | 0; v.cf = d["cf"] | 0; v.bat = S(d["bat"]); v.sos = d["sos"] | false;
+        v.t = d["t"] | (int64_t)0;
+        v.bm = S(d["bm"]); v.ntx = d["ntx"] | -1; v.txnow = d["txnow"] | false; v.call = S(d["call"]); v.sym = S(d["sym"]);
+        v.ga = d["ga"] | true; v.goff = d["goff"] | -1; v.lrc = S(d["lrc"]); v.lra = d["lra"] | -1; v.wl = d["wl"] | 0;
+        v.band = S(d["band"]); v.inview = d["inview"] | -1; v.gt = S(d["gt"]);
+        v.tz = d["tz"] | 0; v.dst = d["dst"] | false; v.zn = S(d["zn"]); v.ts = S(d["ts"]); v.h24 = d["h24"] | true;
+        v.hdg = d["hdg"] | NA; v.hs = S(d["hs"]); v.mp = d["mp"] | false; v.nt = d["nt"] | true; v.dec = d["dec"] | 0.0f;
+        v.tc = S(d["tc"]); v.tla = d["tla"] | (double)NA; v.tlo = d["tlo"] | (double)NA; v.tsy = S(d["tsy"]);
+        v.as = S(d["as"]); v.alt = d["alt"] | NA; v.vs = d["vs"] | 0.0f; v.asc = d["asc"] | 0.0f; v.dsc = d["dsc"] | 0.0f;
+        v.qnh = d["qnh"] | -1.0f; v.qf = S(d["qf"]);
+        v.fc = S(d["fc"]); v.fcn = d["fcn"] | false; v.msl = d["msl"] | -1.0f; v.d3 = d["d3"] | NA; v.d3n = d["d3n"] | false; v.trd = S(d["trd"]);
+        v.frost = d["frost"] | NA; v.iaqw = d["iaqw"] | -1;
+        if (d["ap"].is<JsonArrayConst>()) {
+            v.ap.clear();
+            for (JsonVariantConst x : d["ap"].as<JsonArrayConst>()) v.ap.push_back(x | 0);
+            v.aps = d["aps"] | 0; v.apAtMs = m.now;
+        } else { v.ap = std::move(ap); v.aps = aps; v.apAtMs = apAt; }
     } else if (!strcmp(e, "screen")) {
         Screen& s = m.screen;
         s.ok = true; s.title = S(d["t"]); s.right = S(d["r"]); s.p = d["p"] | 0; s.cur = d["cur"] | 0; s.on = d["on"] | true; s.rows.clear();
@@ -367,6 +392,8 @@ std::string cmdMsgSend(const std::string& to, const std::string& text, bool ack)
 std::string cmdMode(int mode) { JsonDocument d; d["c"] = "mode"; d["m"] = mode; return line(d); }
 std::string cmdProfile(int i) { JsonDocument d; d["c"] = "profile"; d["i"] = i; return line(d); }
 std::string cmdLora(int i) { JsonDocument d; d["c"] = "lora"; d["i"] = i; return line(d); }
+std::string cmdView(int page) { JsonDocument d; d["c"] = "view"; d["p"] = page; return line(d); }
+std::string cmdSubView(int sec) { JsonDocument d; d["c"] = "sub"; d["view"] = sec; return line(d); }
 std::string cmdScreen(int every, int page) { JsonDocument d; d["c"] = "screen"; d["every"] = every; if (page >= 0) d["p"] = page; return line(d); }
 std::string cmdSatSel(int i) { JsonDocument d; d["c"] = "satsel"; d["i"] = i; return line(d); }
 std::string cmdAlerts(int from, int cnt) { JsonDocument d; d["c"] = "alerts"; d["from"] = from; d["cnt"] = cnt; return line(d); }

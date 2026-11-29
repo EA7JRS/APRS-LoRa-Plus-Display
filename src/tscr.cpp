@@ -1,0 +1,420 @@
+/*
+ * Copyright (C) 2026 Manuel - EA7JRS
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "tscr.h"
+#include "tscr_draw.h"
+#include "tscr_fmt.h"
+#include "tracker_link.h"
+#include "board.h"
+#include <lvgl.h>
+#include <ctime>
+#include <cstring>
+
+LV_FONT_DECLARE(app_cond_13)
+LV_FONT_DECLARE(app_cond_14)
+LV_FONT_DECLARE(app_cond_16)
+LV_FONT_DECLARE(app_cond_18)
+LV_FONT_DECLARE(app_text_16)
+LV_FONT_DECLARE(app_text_18)
+LV_FONT_DECLARE(app_text_20)
+LV_FONT_DECLARE(app_text_24)
+LV_FONT_DECLARE(app_mono_16)
+LV_FONT_DECLARE(app_mono_20)
+LV_FONT_DECLARE(app_mono_22)
+LV_FONT_DECLARE(app_mono_28)
+LV_FONT_DECLARE(app_mono_31)
+LV_FONT_DECLARE(app_mono_40)
+LV_FONT_DECLARE(app_mono_50)
+LV_FONT_DECLARE(app_mono_64)
+LV_FONT_DECLARE(app_bold_17)
+LV_FONT_DECLARE(app_bold_18)
+LV_FONT_DECLARE(app_bold_20)
+LV_FONT_DECLARE(app_bold_22)
+LV_FONT_DECLARE(app_bold_26)
+LV_FONT_DECLARE(app_bold_27)
+LV_FONT_DECLARE(app_bold_34)
+
+namespace tscr {
+
+using namespace tf;
+
+static proto::Model* M = nullptr;
+static lv_obj_t *scr, *hdr, *area, *dots, *menu;
+static lv_obj_t* prevScr = nullptr;
+static int page = P_MAIN, sub = 0;
+static bool on = false, pending = false, linkedBefore = false;
+static void (*saveCb)(bool) = nullptr;
+static uint32_t drawnRev = 0xFFFFFFFF, drawnSec = 0, altAskMs = 0, actAskMs = 0;
+static int screenAsked = -1, skyAsked = -1, viewAsked = -1;
+static std::string title, right;
+static Ctx ctx{};
+static int hdrH, dotsH, pad;
+
+static lv_color_t C(uint32_t v) { return lv_color_hex(v); }
+static uint32_t nowMs() { return lv_tick_get(); }
+
+static int64_t unixNow() {
+    const time_t t = time(nullptr);
+    return t > 1704067200 ? (int64_t)t : 0;                       // antes de 2024: sin hora
+}
+
+// Paginas del modo de ahora (las que manda el tracker; sin "view", las de un tracker APRS)
+static std::vector<int> visible() {
+    if (M->view.ok && !M->view.vis.empty()) return M->view.vis;
+    return {P_MAIN, P_MSG, P_LAST, P_LIST, P_GPS, P_COMPASS, P_ALT, P_WX, P_CLOCK};
+}
+static int indexOf(const std::vector<int>& v, int p) { for (size_t i = 0; i < v.size(); i++) if (v[i] == p) return (int)i; return -1; }
+
+static const char* (*clockFn)() = nullptr;
+void setClockSource(const char* (*fn)()) { clockFn = fn; }
+static void fillCtx() {
+    ctx.m = M; ctx.now = nowMs(); ctx.ut = unixNow(); ctx.sub = sub;
+    ctx.clockSrc = clockFn ? clockFn() : nullptr;
+}
+
+// ------------------------------------------------------------------ dibujo
+static void areaDraw(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(area, &a);
+    D d;
+    d.L = lv_event_get_layer(e);
+    d.ox = a.x1; d.oy = a.y1; d.w = lv_area_get_width(&a); d.h = lv_area_get_height(&a);
+    fillCtx();
+    title.clear(); right.clear();
+    drawPage(d, page, ctx, title, right);
+    lv_obj_invalidate(hdr);
+}
+
+static void hdrDraw(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(hdr, &a);
+    D d;
+    d.L = lv_event_get_layer(e);
+    d.ox = a.x1; d.oy = a.y1; d.w = lv_area_get_width(&a); d.h = lv_area_get_height(&a);
+    const bool linked = trk::state() == trk::State::Linked;
+    const bool sos = M->view.sos && (nowMs() / 500) % 2;
+    d.fill(0, 0, d.w, d.h, sos ? col::RED : linked ? col::CYAN : col::FAINT);
+    const int ty = (d.h - lineH(F.bold)) / 2;
+    // bateria del tracker a la izquierda (como su cabecera)
+    const std::string& b = M->view.bat;
+    const bool usb = b == "USB";
+    int pct = -1;
+    if (!b.empty() && !usb) pct = atoi(b.c_str());
+    else if (M->sensors.battPct >= 0) pct = M->sensors.battPct;
+    const int bh = d.h * 2 / 5, bw = bh * 2;
+    battery(d, pad, (d.h - bh) / 2, bw, bh, pct, usb, false);
+    std::string bt = usb ? "USB" : pct >= 0 ? std::to_string(pct) + "%" : "";
+    d.text(pad + bw + 4, ty, bt, F.bold, col::BG);
+    std::string t = linked ? (title.empty() ? pageTitle(page) : title) : trk::stateText();
+    for (char& ch : t) ch = (char)toupper((unsigned char)ch);
+    std::string r = sos ? "SOS" : right;
+    const int rw = r.empty() ? 0 : textW(r.c_str(), F.bold);
+    const int side = pad + bw + 4 + textW("100%", F.bold) + 6;
+    d.text(d.w / 2, ty, t, F.bold, col::BG, CENTER, d.w - 2 * (side > rw + pad ? side : rw + pad) - 4);
+    if (!r.empty()) d.text(d.w - pad, ty, r, F.bold, col::BG, RIGHT);
+}
+
+static void dotsDraw(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(dots, &a);
+    D d;
+    d.L = lv_event_get_layer(e);
+    d.ox = a.x1; d.oy = a.y1; d.w = lv_area_get_width(&a); d.h = lv_area_get_height(&a);
+    const std::vector<int> v = visible();
+    const int n = (int)v.size(), cur = indexOf(v, page);
+    const int r = d.h >= 14 ? 4 : 3, step = r * 4 + 2;
+    const int x0 = d.w / 2 - (n - 1) * step / 2;
+    for (int i = 0; i < n; i++) d.disc(x0 + i * step, d.h / 2, i == cur ? r + 1 : r - 1, i == cur ? col::GREEN : col::LINE);
+    fillCtx();
+    const int nv = subViews(page, ctx);
+    if (nv > 1)                                                     // vistas de la pagina: «1/3» a la izquierda
+        d.text(pad, (d.h - lineH(F.lab)) / 2, std::to_string(sub + 1) + "/" + std::to_string(nv), F.lab, col::MUTED);
+    const int own = board::batteryPct();                            // bateria de la propia pantalla a la derecha
+    if (own >= 0) {
+        const int bh = d.h * 3 / 5 < 8 ? 8 : d.h * 3 / 5;
+        battery(d, d.w - pad - bh * 2, (d.h - bh) / 2, bh * 2, bh, own, false, board::charging());
+    }
+}
+
+static void redraw() {
+    lv_obj_invalidate(area);
+    lv_obj_invalidate(hdr);
+    lv_obj_invalidate(dots);
+    drawnRev = M->revision;
+    drawnSec = nowMs() / 1000;
+}
+
+// ------------------------------------------------------------------ navegacion
+static void setPage(int p) {
+    if (p == page) return;
+    page = p;
+    sub = 0;
+    if (menu) { lv_obj_delete(menu); menu = nullptr; }
+    redraw();
+}
+static void step(int dir) {
+    const std::vector<int> v = visible();
+    if (v.empty()) return;
+    int i = indexOf(v, page);
+    i = i < 0 ? 0 : (i + dir + (int)v.size()) % (int)v.size();
+    setPage(v[i]);
+}
+static void onPrev(lv_event_t*) { step(-1); }
+static void onNext(lv_event_t*) { step(+1); }
+static void onHome(lv_event_t*) {
+    const std::vector<int> v = visible();
+    setPage(M->view.ok && indexOf(v, M->view.home) >= 0 ? M->view.home : v.empty() ? P_MAIN : v[0]);
+}
+
+static void closeMenu(lv_event_t*) { if (menu) { lv_obj_delete(menu); menu = nullptr; } }
+static void onAct(lv_event_t* e) {
+    const char* n = (const char*)lv_event_get_user_data(e);
+    if (n) trk::send(proto::cmdAct(n));
+    closeMenu(nullptr);
+}
+static void buildMenu();
+static void onOk(lv_event_t*) {
+    if (menu) { closeMenu(nullptr); return; }
+    if (!M->actionsDone && nowMs() - actAskMs > 5000) { actAskMs = nowMs(); trk::send(proto::cmdSimple("actlist")); }
+    buildMenu();
+}
+static void buildMenu() {
+    menu = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(menu);
+    lv_obj_set_size(menu, board::W, board::H);
+    lv_obj_set_style_bg_color(menu, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(menu, LV_OPA_60, 0);
+    lv_obj_set_clickable(menu, true);
+    lv_obj_add_event_cb(menu, closeMenu, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* p = lv_obj_create(menu);
+    lv_obj_set_size(p, board::W - 2 * pad, board::H * 3 / 4);
+    lv_obj_center(p);
+    lv_obj_set_style_bg_color(p, C(col::CARD), 0);
+    lv_obj_set_style_border_color(p, C(col::CYAN), 0);
+    lv_obj_set_style_border_width(p, 2, 0);
+    lv_obj_set_style_radius(p, 12, 0);
+    lv_obj_set_style_pad_all(p, pad, 0);
+    lv_obj_set_style_pad_row(p, pad / 2 + 2, 0);
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    lv_obj_t* t = lv_label_create(p);
+    lv_label_set_text_fmt(t, "%s", pageTitle(page));
+    lv_obj_set_style_text_font(t, F.bold, 0);
+    lv_obj_set_style_text_color(t, C(col::CYAN), 0);
+    const proto::ActionPage* ap = nullptr;
+    for (const proto::ActionPage& a : M->actions) if (a.p == page) ap = &a;
+    if (!ap) {
+        lv_obj_t* l = lv_label_create(p);
+        lv_label_set_text(l, M->actionsDone ? "No options on this page" : "Loading the options...");
+        lv_obj_set_style_text_font(l, F.txt, 0);
+        lv_obj_set_style_text_color(l, C(col::MUTED), 0);
+    } else {
+        for (const proto::Action& a : ap->items) {
+            lv_obj_t* b = lv_button_create(p);
+            lv_obj_set_width(b, LV_PCT(100));
+            lv_obj_set_style_bg_color(b, C(col::BTN), 0);
+            lv_obj_set_style_border_color(b, C(col::BTN_LINE), 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_radius(b, 8, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_t* l = lv_label_create(b);
+            lv_label_set_text(l, a.l.c_str());
+            lv_obj_set_style_text_font(l, F.txt, 0);
+            lv_obj_set_style_text_color(l, C(a.ok ? col::TEXT : col::FAINT), 0);
+            if (a.ok) lv_obj_add_event_cb(b, onAct, LV_EVENT_CLICKED, (void*)a.n.c_str());
+            else lv_obj_add_state(b, LV_STATE_DISABLED);
+        }
+    }
+}
+static void rebuildMenuIfLoaded() {
+    static bool had = false;
+    bool has = false;
+    for (const proto::ActionPage& a : M->actions) if (a.p == page) has = true;
+    if (menu && has && !had) { lv_obj_delete(menu); menu = nullptr; buildMenu(); }
+    had = has;
+}
+
+// tocar la pagina: otra vista; en STATIONS abre la estacion; deslizar = pagina anterior / siguiente
+static void onAreaClick(lv_event_t* e) {
+    lv_indev_t* in = lv_indev_active();
+    if (in && lv_indev_get_gesture_dir(in) != LV_DIR_NONE) return;
+    if (page == P_LIST && !M->heard.empty()) {
+        lv_point_t pt;
+        lv_indev_get_point(in, &pt);
+        lv_area_t a;
+        lv_obj_get_coords(area, &a);
+        const int row = listRowAt(pt.y - a.y1);
+        if (row >= 0 && row < (int)M->heard.size()) { setLastIndex(row); setPage(P_LAST); return; }
+    }
+    fillCtx();
+    const int n = subViews(page, ctx);
+    if (n > 1) { sub = (sub + 1) % n; redraw(); }
+    (void)e;
+}
+static void onGesture(lv_event_t*) {
+    lv_indev_t* in = lv_indev_active();
+    if (!in) return;
+    const lv_dir_t d = lv_indev_get_gesture_dir(in);
+    if (d == LV_DIR_LEFT) step(+1);
+    else if (d == LV_DIR_RIGHT) step(-1);
+}
+static void onHeader(lv_event_t*) { hide(); }
+
+static lv_obj_t* key(lv_obj_t* parent, int x, int y, int w, int h, const char* sym, const char* sub, uint32_t accent, lv_event_cb_t cb, lv_event_code_t code = LV_EVENT_CLICKED) {
+    lv_obj_t* b = lv_button_create(parent);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_bg_color(b, C(col::BTN), 0);
+    lv_obj_set_style_bg_color(b, C(col::BTN_LINE), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(b, C(accent), 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+    lv_obj_set_style_radius(b, h / 5 > 14 ? 14 : h / 5, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 2, 0);
+    lv_obj_add_event_cb(b, cb, code, nullptr);
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text(l, sym);
+    lv_obj_set_style_text_font(l, SZ == Size::P ? F.boldL : F.bold, 0);
+    lv_obj_set_style_text_color(l, C(col::TEXT), 0);
+    if (sub && h >= 44) {
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, -lineH(F.lab) / 2);
+        lv_obj_t* s = lv_label_create(b);
+        lv_label_set_text(s, sub);
+        lv_obj_set_style_text_font(s, F.lab, 0);
+        lv_obj_set_style_text_color(s, C(col::MUTED), 0);
+        lv_obj_align(s, LV_ALIGN_BOTTOM_MID, 0, -2);
+    } else lv_obj_center(l);
+    return b;
+}
+
+static lv_obj_t* plain(lv_obj_t* p, int x, int y, int w, int h) {
+    lv_obj_t* o = lv_obj_create(p);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_scrollable(o, false);
+    return o;
+}
+
+void begin(proto::Model* model, bool startOn, void (*save)(bool)) {
+#ifdef TSCR_ENABLED
+    M = model;
+    saveCb = save;
+    pending = startOn;
+    const int W = board::W, H = board::H;
+    SZ = W < 400 ? Size::S : H > W ? Size::P : Size::M;
+    if (SZ == Size::S) F = {&app_cond_14, &app_text_16, &app_mono_16, &app_mono_22, &app_bold_18, &app_bold_22, &app_mono_31, &app_mono_40};
+    else if (SZ == Size::M) F = {&app_cond_16, &app_text_18, &app_mono_20, &app_mono_28, &app_bold_20, &app_bold_27, &app_mono_40, &app_mono_50};
+    else F = {&app_cond_18, &app_text_24, &app_mono_28, &app_mono_40, &app_bold_26, &app_bold_34, &app_mono_50, &app_mono_64};
+    hdrH = SZ == Size::S ? 30 : SZ == Size::M ? 34 : 46;
+    dotsH = SZ == Size::P ? 18 : 12;
+    pad = SZ == Size::S ? 6 : SZ == Size::M ? 10 : 12;
+    const int keyH = SZ == Size::S ? 48 : SZ == Size::M ? 52 : 76;
+    const int keysH = SZ == Size::P ? 2 * keyH + pad : keyH;
+
+    scr = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(scr, C(0x0B1117), 0);
+    lv_obj_set_scrollable(scr, false);
+    hdr = plain(scr, 0, 0, W, hdrH);
+    lv_obj_set_clickable(hdr, true);
+    lv_obj_add_event_cb(hdr, hdrDraw, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(hdr, onHeader, LV_EVENT_CLICKED, nullptr);
+    const int ay = hdrH + pad / 2, ah = H - ay - dotsH - keysH - pad;
+    lv_obj_t* bg = plain(scr, 0, ay - pad / 2 + 2, W, ah + pad);
+    lv_obj_set_style_bg_color(bg, C(col::BG), 0);
+    lv_obj_set_style_bg_opa(bg, LV_OPA_COVER, 0);
+    area = plain(scr, pad, ay, W - 2 * pad, ah);
+    lv_obj_set_clickable(area, true);
+    lv_obj_add_event_cb(area, areaDraw, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(area, onAreaClick, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(area, onGesture, LV_EVENT_GESTURE, nullptr);
+    lv_obj_set_gesture_bubble(area, false);
+    dots = plain(scr, 0, ay + ah + pad / 2, W, dotsH);
+    lv_obj_add_event_cb(dots, dotsDraw, LV_EVENT_DRAW_MAIN, nullptr);
+    const int ky = H - keysH - pad / 2;
+    if (SZ == Size::P) {                                            // vertical: dos teclas grandes y OK debajo, a lo ancho
+        const int kw = (W - 3 * pad) / 2;
+        key(scr, pad, ky, kw, keyH, LV_SYMBOL_LEFT, "previous page", col::CYAN, onPrev);
+        key(scr, 2 * pad + kw, ky, kw, keyH, LV_SYMBOL_RIGHT, "next page", col::CYAN, onNext);
+        lv_obj_t* ok = key(scr, pad, ky + keyH + pad, W - 2 * pad, keyH, "OK", "menu  \xC2\xB7  hold: home", col::AMBER, onOk, LV_EVENT_SHORT_CLICKED);
+        lv_obj_add_event_cb(ok, onHome, LV_EVENT_LONG_PRESSED, nullptr);
+    } else {
+        const int kw = (W - 4 * pad) / 3;
+        key(scr, pad, ky, kw, keyH, LV_SYMBOL_LEFT, SZ == Size::M ? "previous" : nullptr, col::CYAN, onPrev);
+        lv_obj_t* ok = key(scr, 2 * pad + kw, ky, kw, keyH, "OK", SZ == Size::M ? "menu \xC2\xB7 hold: home" : nullptr, col::AMBER, onOk, LV_EVENT_SHORT_CLICKED);
+        lv_obj_add_event_cb(ok, onHome, LV_EVENT_LONG_PRESSED, nullptr);
+        key(scr, 3 * pad + 2 * kw, ky, kw, keyH, LV_SYMBOL_RIGHT, SZ == Size::M ? "next" : nullptr, col::CYAN, onNext);
+    }
+#else
+    (void)model; (void)startOn; (void)save;
+#endif
+}
+
+void setLocal(const plotter::DataStore* store, const char* (*sourceName)(plotter::Source)) { ctx.store = store; ctx.sourceName = sourceName; }
+void setNetAlerts(const std::vector<plotter::Alert>* alerts, const plotter::SpaceWx* space) { ctx.netAlerts = alerts; ctx.netSpace = space; }
+
+void show() {
+#ifdef TSCR_ENABLED
+    if (on || !scr) return;
+    prevScr = lv_screen_active();
+    on = true;
+    pending = false;
+    linkedBefore = false;
+    screenAsked = skyAsked = viewAsked = -1;
+    lv_screen_load(scr);
+    redraw();
+    if (saveCb) saveCb(true);
+#endif
+}
+
+void hide() {
+    if (!on) return;
+    on = false;
+    if (menu) { lv_obj_delete(menu); menu = nullptr; }
+    const bool linked = trk::state() == trk::State::Linked;
+    if (linked) {                                                   // deja de pedir lo que solo hacia falta aqui
+        if (viewAsked > 0) trk::send(proto::cmdSubView(0));
+        if (screenAsked >= 0) trk::send(proto::cmdScreen(0));
+    }
+    if (prevScr) lv_screen_load(prevScr);
+    if (saveCb) saveCb(false);
+}
+
+bool active() { return on; }
+bool startPending() { const bool p = pending; pending = false; return p; }
+bool wantsHeard() { return on && (page == P_LAST || page == P_LIST || page == P_MAIN); }
+bool wantsMsgs() { return on && page == P_MSG; }
+void goPage(int p) { setPage(p); }
+void setSub(int s) { sub = s; redraw(); }
+
+void update() {
+    if (!on || !M) return;
+    const uint32_t now = nowMs();
+    const bool linked = trk::state() == trk::State::Linked;
+    if (linked && !linkedBefore) { screenAsked = skyAsked = viewAsked = -1; }
+    linkedBefore = linked;
+    if (linked) {
+        // datos de las paginas: cada 3 s, cada segundo en la brujula (el rumbo)
+        const int want = M->info.capView ? (page == P_COMPASS ? 1 : 3) : 0;
+        if (want && want != viewAsked) { viewAsked = want; trk::send(proto::cmdSubView(want)); trk::send(proto::cmdView(-1)); }
+        // cielo GNSS solo con la vista del cielo a la vista
+        const int sky = page == P_GPS && sub == 1 ? 5 : 0;
+        if (sky != skyAsked) { skyAsked = sky; trk::send(proto::cmdSub(5, 2, sky)); }
+        // perfil de altitud: al entrar en la pagina y cada 15 s
+        if (page == P_ALT && M->info.capView && now - altAskMs > 15000) { altAskMs = now; trk::send(proto::cmdView(P_ALT)); }
+        // paginas sin dibujo propio: el texto de la pantalla del tracker (la pone en esa pagina)
+        const int scrPage = nativePage(page) ? -1 : page;
+        if (scrPage != screenAsked) {
+            if (scrPage >= 0) trk::send(proto::cmdScreen(2, scrPage));
+            else if (screenAsked >= 0) trk::send(proto::cmdScreen(0));
+            screenAsked = scrPage;
+        }
+    }
+    // la pagina a la vista ya no esta en el modo de ahora: la de entrada del modo
+    const std::vector<int> v = visible();
+    if (!v.empty() && indexOf(v, page) < 0) onHome(nullptr);
+    rebuildMenuIfLoaded();
+    if (M->revision != drawnRev || now / 1000 != drawnSec || (M->view.sos && now % 1000 < 400)) redraw();
+}
+
+}  // namespace tscr
