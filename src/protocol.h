@@ -158,6 +158,10 @@ struct Vessel {
 };
 
 // Datos de las paginas del tracker para dibujarlas aqui (orden / evento "view", caps.view; solo lo que no va en otros eventos)
+// Miembro de la vigilancia de grupo del tracker (pagina GROUP / GM)
+struct GroupMember { std::string call, last; int state = 0, age = -1; bool hasPos = false; double lat = 0, lon = 0;
+                     const std::string& addr() const { return last.empty() ? call : last; } };   // 0 sin saber, 1 en alcance, 2 fuera
+
 struct View {
     bool ok = false;
     uint32_t atMs = 0;                      // cuando llego (Model::now)
@@ -177,6 +181,9 @@ struct View {
     bool rtrk = false;
     float raz = NA, rel = NA, raa = NA, rae = NA;
     uint32_t rf = 0;
+    bool group = false;                     // vigilancia de grupo activa (gm)
+    int gto = 0, gmx = 0, gpo = 0;          // minutos para darlo por fuera, distancia maxima (km), sondeo (s)
+    std::vector<GroupMember> gm;
     std::vector<int> ap;                    // perfil de altitud (m), el mas antiguo primero; paso aps ms
     uint32_t apAtMs = 0;
 };

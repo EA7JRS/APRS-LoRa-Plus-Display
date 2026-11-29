@@ -174,6 +174,14 @@ int main() {
     CHECK(proto::applyEvent(m, R"J({"e":"view","p":-1,"cur":0,"vis":[0],"bm":"M"})J"));     // sin perfil: se conserva el ultimo
     CHECK(m.view.ap.size() == 3 && m.view.apAtMs == 5000 && m.view.ntx == -1 && m.view.bm == "M" && m.view.hdg == proto::NA && m.view.tla == (double)proto::NA && m.view.tc.empty());
     CHECK(proto::cmdView(13) == "{\"c\":\"view\",\"p\":13}\n" && proto::cmdSubView(2) == "{\"c\":\"sub\",\"view\":2}\n");
+    {   // grupo en view (pagina GM)
+        proto::Model gm;
+        CHECK(proto::applyEvent(gm, R"({"e":"view","cur":18,"gto":10,"gmx":25,"gpo":0,"gm":[{"c":"EA7AAA","l":"EA7AAA-9","s":1,"a":42,"lat":37.2,"lon":-3.6},{"c":"EA7BBB-7","s":0}]})"));
+        CHECK(gm.view.group && gm.view.gto == 10 && gm.view.gmx == 25 && gm.view.gm.size() == 2);
+        CHECK(gm.view.gm[0].addr() == "EA7AAA-9" && gm.view.gm[0].state == 1 && gm.view.gm[0].age == 42 && gm.view.gm[0].hasPos);
+        CHECK(gm.view.gm[1].addr() == "EA7BBB-7" && gm.view.gm[1].age == -1 && !gm.view.gm[1].hasPos);
+        CHECK(proto::applyEvent(gm, R"({"e":"view","cur":0})") && !gm.view.group && gm.view.gm.empty());
+    }
     CHECK(proto::cmdAisList(0, 15) == "{\"c\":\"aislist\",\"from\":0,\"cnt\":15}\n");
 
     // tiempo espacial con lo de la vista HF

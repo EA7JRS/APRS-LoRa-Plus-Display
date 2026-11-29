@@ -359,11 +359,75 @@ static void buildRotorMenu() {
     }
 }
 
+// ---- GM (grupo): acciones con los miembros de la vigilancia de grupo del tracker (mensajes con 'msg', GO TO con 'goto')
+static const char* const GM_QUICK[] = {"QSL", "73", "TNX", "WAIT", "CALL ME", "QSY CQ VHF", "QSY CQ UHF", "QSY RPT LOCAL"};   // los del tracker
+static int gmSel = -1;                                              // miembro elegido; -1 = todos los que estan en alcance
+static void gmSend(const std::string& to, const char* text, bool ack) { trk::send(proto::Cmd("msg").text("to", to).text("t", text).flag("ack", ack).str()); }
+static void onGmQuick(lv_event_t* e) {
+    const char* t = GM_QUICK[(int)(intptr_t)lv_event_get_user_data(e)];
+    const std::vector<proto::GroupMember>& gm = M->view.gm;
+    if (gmSel >= 0 && gmSel < (int)gm.size()) gmSend(gm[gmSel].addr(), t, true);
+    else for (const proto::GroupMember& g : gm) if (g.state == 1) gmSend(g.addr(), t, true);     // a todos: solo los que estan en alcance
+    closeMenu(nullptr);
+}
+static void onGmPing(lv_event_t*) {
+    const std::vector<proto::GroupMember>& gm = M->view.gm;
+    if (gmSel >= 0 && gmSel < (int)gm.size()) gmSend(gm[gmSel].addr(), "ping", false);
+    else for (const proto::GroupMember& g : gm) gmSend(g.addr(), "ping", false);
+    closeMenu(nullptr);
+}
+static void onGmGoto(lv_event_t*) {
+    const std::vector<proto::GroupMember>& gm = M->view.gm;
+    if (gmSel >= 0 && gmSel < (int)gm.size()) { trk::send(proto::Cmd("goto").text("c", gm[gmSel].addr()).str()); closeMenu(nullptr); setPage(P_COMPASS); return; }
+    closeMenu(nullptr);
+}
+static void buildGmMember(int i);
+static void onGmMember(lv_event_t* e) { const int i = (int)(intptr_t)lv_event_get_user_data(e); closeMenu(nullptr); buildGmMember(i); }
+static void gmQuickButtons(lv_obj_t* p) {
+    lv_obj_t* r = rowBox(p);
+    for (int q = 0; q < (int)(sizeof GM_QUICK / sizeof GM_QUICK[0]); q++) small(menuButton(r, GM_QUICK[q], true, onGmQuick, (void*)(intptr_t)q), 2);
+}
+static void buildGmMember(int i) {
+    const std::vector<proto::GroupMember>& gm = M->view.gm;
+    if (i < 0 || i >= (int)gm.size()) return;
+    gmSel = i;
+    static char t[40];
+    snprintf(t, sizeof t, "GM %d \xC2\xB7 %s", i + 1, gm[i].addr().c_str());
+    lv_obj_t* p = menuPanel(t);
+    lv_obj_t* k = rowBox(p);
+    small(menuButton(k, "GO TO", gm[i].hasPos, onGmGoto, nullptr, col::GREEN), 2);
+    small(menuButton(k, "PING", true, onGmPing, nullptr, col::CYAN), 2);
+    sectionLabel(p, "QUICK MESSAGE");
+    gmQuickButtons(p);
+}
+static void buildGmMenu() {
+    gmSel = -1;
+    lv_obj_t* p = menuPanel("GM \xC2\xB7 GROUP MONITOR");
+    const std::vector<proto::GroupMember>& gm = M->view.gm;
+    if (!gm.empty()) {
+        sectionLabel(p, "MEMBER");
+        lv_obj_t* r = rowBox(p);
+        static char names[5][16];
+        for (int i = 0; i < (int)gm.size() && i < 5; i++) {
+            snprintf(names[i], sizeof names[i], "%d %s", i + 1, gm[i].addr().c_str());
+            small(menuButton(r, names[i], true, onGmMember, (void*)(intptr_t)i, gm[i].state == 1 ? col::GREEN : gm[i].state == 2 ? col::RED : 0), 2);
+        }
+        sectionLabel(p, "ALL IN RANGE");
+        lv_obj_t* k = rowBox(p);
+        small(menuButton(k, "PING ALL", true, onGmPing, nullptr, col::CYAN), 2);
+        gmQuickButtons(p);
+    }
+    static char th[40];
+    snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
+    menuButton(p, th, true, onThemeMenu, nullptr, col::CYAN);
+}
+
 static void buildThemeMenu() {
     lv_obj_t* p = menuPanel("DISPLAY THEME");
     for (int t = 0; t < TH_COUNT; t++) menuButton(p, themeName(t), true, onThemePick, (void*)(intptr_t)t, t == themeMode ? col::AMBER : 0);
 }
 static void buildMenu() {
+    if (page == P_TEAM && M->view.group) { buildGmMenu(); return; }    // GM: las acciones del grupo, hechas aqui
     lv_obj_t* p = menuPanel(pageTitle(page));
     const proto::ActionPage* ap = nullptr;
     for (const proto::ActionPage& a : M->actions) if (a.p == page) ap = &a;
@@ -553,6 +617,7 @@ bool wantsAis() { return on && (page == P_RADAR || page == P_AIS); }
 bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 static bool manualOn() { return manOn; }
 void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }
+void okKey() { closeMenu(nullptr); onOk(nullptr); }
 void goPage(int p) { setPage(p); }
 void openStation(const std::string& call) {
     for (size_t i = 0; i < M->heard.size(); i++) if (M->heard[i].call == call) { setLastIndex((int)i); break; }

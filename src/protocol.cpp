@@ -253,6 +253,15 @@ bool applyEvent(Model& m, const char* text) {
         v.frost = d["frost"] | NA; v.iaqw = d["iaqw"] | -1;
         v.rs = S(d["rs"]); v.rsrc = d["rsrc"] | -1; v.rti = d["rti"] | 0; v.raz = d["raz"] | NA; v.rel = d["rel"] | NA; v.rtrk = d["rtrk"] | false;
         v.rtn = S(d["rtn"]); v.rkm = d["rkm"] | 0; v.raa = d["raa"] | NA; v.rae = d["rae"] | NA; v.rf = d["rf"] | 0u;
+        v.group = d["gm"].is<JsonArrayConst>(); v.gto = d["gto"] | 0; v.gmx = d["gmx"] | 0; v.gpo = d["gpo"] | 0;
+        v.gm.clear();
+        for (JsonObjectConst o : d["gm"].as<JsonArrayConst>()) {
+            GroupMember g;
+            g.call = S(o["c"]); g.last = S(o["l"]); g.state = o["s"] | 0; g.age = o["a"] | -1;
+            g.hasPos = o["lat"].is<double>() && o["lon"].is<double>();
+            g.lat = o["lat"] | 0.0; g.lon = o["lon"] | 0.0;
+            v.gm.push_back(g);
+        }
         if (d["ap"].is<JsonArrayConst>()) {
             v.ap.clear();
             for (JsonVariantConst x : d["ap"].as<JsonArrayConst>()) v.ap.push_back(x | 0);

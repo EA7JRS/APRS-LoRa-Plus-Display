@@ -764,6 +764,124 @@ static void pAprsRadar(const D& d, const Ctx& c, std::string& title, std::string
     }
 }
 
+// ================================================================ GM (GROUP)
+// Monitor de grupo (como el GM de Yaesu) con la vigilancia de grupo del tracker: radar con los miembros numerados (verde =
+// en alcance, rojo hueco = fuera, gris = aun sin saber) y lista con estado, distancia y demora o cuanto hace que se oyeron.
+// OK abre las acciones (GO TO, ping, mensajes rapidos a uno o a todos los que estan en alcance)
+static uint32_t gmColor(int st) { return st == 1 ? col::GREEN : st == 2 ? 0xF87171 : 0x64748B; }
+static const char* gmState(int st) { return st == 1 ? "IN" : st == 2 ? "OUT" : ".."; }
+
+static void pGm(const D& d, const Ctx& c, std::string& title, std::string& right) {
+    const proto::View& v = c.m->view;
+    title = "GM";
+    int in = 0;
+    for (const proto::GroupMember& g : v.gm) in += g.state == 1;
+    right = fmt("%d/%d", in, (int)v.gm.size());
+    if (!v.group || v.gm.empty()) {
+        const int y = d.h / 2 - lineH(F.txt);
+        d.text(d.w / 2, y, v.group ? "No callsigns in the group" : "Group watch is off", F.txt, col::MUTED, CENTER);
+        d.text(d.w / 2, y + lineH(F.txt) + 4, "Tracker WebUI > Station > Group watch", F.lab, col::MUTED, CENTER);
+        return;
+    }
+    const int u = v.u;
+    const double k = u == U_IMPERIAL ? 0.621371 : u == U_NAUTICAL ? 0.539957 : 1.0;
+    const char* un = u == U_IMPERIAL ? "mi" : u == U_NAUTICAL ? "nm" : "km";
+    double la = 0, lo = 0;
+    const bool me = ownPos(*c.m, la, lo);
+    const int ageAdd = (int)((c.now - v.atMs) / 1000);
+    auto ageOf = [&](const proto::GroupMember& g) { return g.age < 0 ? -1 : g.age + ageAdd; };
+    auto where = [&](const proto::GroupMember& g, double& km, double& brg) {
+        if (!me || !g.hasPos) return false;
+        km = proto::distanceKm(la, lo, g.lat, g.lon); brg = proto::bearingDeg(la, lo, g.lat, g.lon);
+        return true;
+    };
+    auto info = [&](const proto::GroupMember& g) {                  // distancia y demora, o hace cuanto se oyo
+        double km, brg;
+        if (where(g, km, brg)) return dist(km, u) + fmt(" %03.0f\xC2\xB0", brg);
+        const int a = ageOf(g);
+        return a >= 0 ? age(a) + " ago" : std::string("not heard");
+    };
+
+    if (c.sub == 1) {                                               // lista del grupo
+        const bool two = SZ == Size::P;
+        const lv_font_t* f = SZ == Size::S ? F.lab : two ? F.bold : F.mono;
+        const int rh = two ? lineH(F.bold) + lineH(F.lab) + 10 : lineH(f) + (SZ == Size::S ? 4 : 8);
+        int y = 0;
+        for (size_t i = 0; i < v.gm.size() && y + rh <= d.h; i++) {
+            const proto::GroupMember& g = v.gm[i];
+            const uint32_t cc = gmColor(g.state);
+            d.fill(0, y, d.w, rh - 4, col::CARD, 6);
+            d.fill(0, y, 5, rh - 4, cc, 2);
+            const int ty = two ? y + 4 : y + (rh - 4 - lineH(f)) / 2;
+            d.text(12, ty, std::to_string(i + 1), f, cc);
+            const int xs = d.w - 8 - textW("OUT", f);
+            d.text(d.w - 8, ty, gmState(g.state), f, cc, RIGHT);
+            const int xc = 12 + textW("0", f) + 10;
+            if (two) {
+                d.text(xc, ty, g.addr(), f, col::TEXT, LEFT, xs - xc - 8);
+                const int a = ageOf(g);
+                d.text(xc, ty + lineH(F.bold), info(g) + (a >= 0 && g.hasPos ? "  \xC2\xB7  " + age(a) + " ago" : std::string("")), F.lab, col::MUTED);
+            } else {
+                const std::string r = info(g);
+                const int xr = xs - 10 - textW(r.c_str(), f);
+                d.text(xr, ty, r, f, col::TEXT);
+                d.text(xc, ty, g.addr(), f, col::TEXT, LEFT, xr - xc - 8);
+            }
+            y += rh;
+        }
+        std::string foot = fmt("OUT after %d min", v.gto);
+        if (v.gmx > 0) foot += fmt(" \xC2\xB7 max %s", dist(v.gmx, u).c_str());
+        if (v.gpo >= 60) foot += fmt(" \xC2\xB7 ping %d s", v.gpo);
+        d.text(0, d.h - lineH(F.lab), foot, F.lab, col::MUTED);
+        return;
+    }
+
+    // radar con todos los miembros que tienen posicion
+    double far = 0;
+    for (const proto::GroupMember& g : v.gm) { double km, b; if (where(g, km, b)) far = std::max(far, km * k); }
+    const double range = aprsRange(far), rangeKm = range / k;
+    const int R0 = std::min(d.w, d.h) / 2 - (SZ == Size::P ? 26 : SZ == Size::S ? 12 : 10);
+    const int cx = d.w / 2, cy = d.h / 2;
+    const float s = R0 / 106.0f, rr = 86 * s;
+    radarBezel(d, cx, cy, R0);
+    for (int i = 1; i <= 3; i++) d.arc(cx, cy, (int)(rr * i / 3), 1, i == 3 ? 0x2F5F88 : 0x1e3a52);
+    if (v.gmx > 0 && v.gmx <= rangeKm) d.arc(cx, cy, (int)(v.gmx / rangeKm * rr), 2, 0x7F1D1D);   // distancia maxima del grupo
+    if (SZ != Size::S)
+        for (int i = 1; i <= 2; i++) {
+            const float r = rr * i / 3 * 0.7071f;
+            d.text(cx + (int)r + 3, cy + (int)r, fmt("%.3g %s", range * i / 3, un), F.lab, 0x64748B);
+        }
+    const int ts = SZ == Size::S ? 7 : SZ == Size::P ? 13 : 11;
+    const lv_font_t* nf = SZ == Size::S ? F.lab : F.bold;
+    for (size_t i = 0; i < v.gm.size(); i++) {
+        const proto::GroupMember& g = v.gm[i];
+        double km, brg;
+        if (!where(g, km, brg)) continue;
+        const bool outside = km > rangeKm;
+        const float r = (float)(outside ? rr : km / rangeKm * rr), b = (float)(brg * M_PI / 180);
+        const float x = cx + sinf(b) * r, y = cy - cosf(b) * r;
+        const uint32_t cc = gmColor(g.state);
+        if (g.state == 1 && !outside) d.disc((int)x, (int)y, ts, cc);
+        else { d.disc((int)x, (int)y, ts, col::SCREEN); d.arc((int)x, (int)y, ts, 2, cc); }
+        d.text((int)x, (int)y - lineH(nf) / 2, std::to_string(i + 1), nf, g.state == 1 && !outside ? 0x0B1A12 : cc, CENTER);
+        if (SZ != Size::S) d.text((int)x + ts + 3, (int)y - lineH(F.lab) / 2, g.addr(), F.lab, col::TEXT);
+    }
+    const lv_font_t* f = SZ == Size::S ? F.mono : F.monoL;
+    corner(d, false, false, "IN RANGE", fmt("%d/%d", in, (int)v.gm.size()), f, in == (int)v.gm.size() ? col::GREEN : col::AMBER,
+           SZ == Size::S ? std::string("") : fmt("OUT %d min", v.gto));
+    corner(d, true, false, (std::string("RANGE ") + (u == U_IMPERIAL ? "MI" : u == U_NAUTICAL ? "NM" : "KM")).c_str(), fmt("%g", range), f, col::TEXT,
+           v.gmx > 0 && SZ != Size::S ? "max " + dist(v.gmx, u) : std::string(""));
+    int best = -1;                                                  // el mas cercano con posicion
+    double bestKm = 1e9, bestBrg = 0;
+    for (size_t i = 0; i < v.gm.size(); i++) { double km, b; if (where(v.gm[i], km, b) && km < bestKm) { bestKm = km; bestBrg = b; best = (int)i; } }
+    if (best >= 0) corner(d, false, true, fmt("%d %s", best + 1, v.gm[best].addr().c_str()).c_str(), dist(bestKm, u), f, gmColor(v.gm[best].state),
+                          fmt("BRG %03.0f\xC2\xB0", bestBrg));
+    int out = 0;
+    for (const proto::GroupMember& g : v.gm) out += g.state == 2;
+    corner(d, true, true, "OUT", std::to_string(out), f, out ? 0xF87171 : col::MUTED, SZ == Size::S ? "" : "OK: actions");
+    if (!me) d.text(d.w / 2, d.h - lineH(F.lab), "No own position (tracker GNSS)", F.lab, col::MUTED, CENTER);
+}
+
 // ================================================================ ROTOR
 // El rotor que mueve el tracker: esfera centrada con el objetivo (ambar) y la aguja del rotor (azul), datos en las esquinas.
 // Tocar la pagina abre el control (fuente, objetivo fijo, a mano y PARK: tscr.cpp)
@@ -1218,13 +1336,13 @@ int subViews(int page, const Ctx& c) {
         case P_GPS: return 2;
         case P_CLOCK: return 4;                                     // reloj, sol, luna y mareas
         case P_WX: return wxViewCount(c);
-        case P_RADAR: case P_AIS: case P_APRSRADAR: return 2;        // radar y lista
+        case P_RADAR: case P_AIS: case P_APRSRADAR: case P_TEAM: return 2;   // radar y lista
         default: return 1;
     }
 }
 
 bool nativePage(int p) {
-    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR;
+    return p == P_MAIN || p == P_MSG || p == P_LAST || p == P_LIST || p == P_GPS || p == P_COMPASS || p == P_ALT || p == P_WX || p == P_CLOCK || p == P_ROT || p == P_WIND || p == P_RADAR || p == P_AIS || p == P_APRSRADAR || p == P_TEAM;
 }
 
 void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::string& right) {
@@ -1242,6 +1360,7 @@ void drawPage(const D& d, int page, const Ctx& c, std::string& title, std::strin
         case P_WIND: pWind(d, c, title, right); break;
         case P_RADAR: case P_AIS: pRadar(d, c, title, right); break;
         case P_APRSRADAR: pAprsRadar(d, c, title, right); break;
+        case P_TEAM: pGm(d, c, title, right); break;
         default: pText(d, c, page, title, right); break;
     }
 }
