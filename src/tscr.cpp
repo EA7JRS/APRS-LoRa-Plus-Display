@@ -272,7 +272,9 @@ static void redraw() {
     drawnSec = nowMs() / 1000;
 }
 
-struct KeyObj;
+// Entera aqui y no solo anunciada: applyTheme() recorre el vector y el GCC 14.2 de la release no deja avanzar un
+// iterador de un tipo incompleto ("cannot increment a pointer to incomplete type").
+struct KeyObj { lv_obj_t *b, *l, *s; const uint32_t* accent; };
 static lv_obj_t* bgObj = nullptr;
 static void styleKey(const KeyObj& k);
 static std::vector<KeyObj>& keyList();
@@ -895,7 +897,6 @@ static void onGesture(lv_event_t*) {
 }
 static void onHeader(lv_event_t*) { hide(); }
 
-struct KeyObj { lv_obj_t *b, *l, *s; const uint32_t* accent; };
 static std::vector<KeyObj> keys;
 static std::vector<KeyObj>& keyList() { return keys; }
 static void styleKey(const KeyObj& k) {
