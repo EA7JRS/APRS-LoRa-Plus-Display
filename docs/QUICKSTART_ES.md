@@ -44,6 +44,7 @@ La 7 y la 7B no se cruzan: con el firmware de la otra, pantalla negra.
 | Radar AIS | — | AIS RADAR (con blancos AIS; tocar = lista) |
 | Radar APRS | — | APRS RADAR (estaciones con posición; tocar = lista) |
 | Monitor de grupo | — | GM (vigilancia de grupo del tracker; OK = GO TO, ping, mensajes) |
+| Sonido y botones (AMOLED 2.06) | — | OK > Display sound; BOOT = siguiente / OK, PWR = callar / pantalla |
 | Avisos oficiales | Sensors | [F] > WARNINGS |
 | Mapa | — | MAP |
 | Pantalla del tracker (3.5, 2.8B, 1.69) | Tracker (◀ ▶ páginas, OK menú y tema, tocar la página otra vista, la cabecera vuelve; mareas en CLOCK tras la luna) | — |

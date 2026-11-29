@@ -15,4 +15,5 @@ void update();                     // repinta lo que haya cambiado en el modelo 
 bool mirrorVisible();              // la pestaña espejo esta abierta (hay que pedir 'screen')
 bool heardVisible();
 bool messagesVisible();
+int backlightLevel();              // brillo elegido en Settings (para volver a encender la pantalla)
 }

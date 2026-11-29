@@ -487,6 +487,7 @@ static void onSavePin(lv_event_t*) {
     trk::setPeerAddress(lv_textarea_get_text(taPeer));
     trk::reconnect();
 }
+int backlightLevel() { return backlight; }
 static void onForget(lv_event_t*) { trk::forgetPairing(); }
 static void onReconnect(lv_event_t*) { trk::reconnect(); }
 static void showBacklight() {

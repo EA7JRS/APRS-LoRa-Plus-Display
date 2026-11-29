@@ -15,4 +15,5 @@ namespace emg {
 // station: abre la estacion (pantalla del tracker > LAST APRS); nullptr = sin boton STATION
 void loop(const proto::Model* m, void (*station)(const std::string& call));
 bool open();
+void silence();                // calla la alarma del tracker (como SILENCE ALARM; boton PWR de la AMOLED 2.06)
 }

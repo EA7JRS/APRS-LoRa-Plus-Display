@@ -128,8 +128,16 @@ ESP32-S3R8 (8 MB de PSRAM OPI) con 32 MB de flash, AMOLED de 2,06" 410×502 (CO5
 
 Panel: columna 22 = x 0 (la RAM del CO5300 es más ancha), órdenes 0x02 + orden, puntos 0x32 + 0x2C (como el RM690B0 de APRS LoRa+ Rotor). Arranque: SLPOUT, `FE 00`, `C4 80` (QSPI), `3A 55`, `53 20`, `63 FF`, DISPON, `51` brillo, `58 00`. Sin luz de fondo: el brillo es la orden 0x51. LVGL redondea las zonas a pares (`BOARD_EVEN_AREAS`). La interfaz usa el tamaño medio con una fila de teclas.
 
+## Sonido, vibración y botones
+
+- **Altavoz**: ES8311 (I2C 0x18) por I2S a 16 kHz (MCLK 16 = 256 fs, BCLK 41, LRCK 45, DOUT 40) y amplificador NS4150B (GPIO46, se apaga a los 300 ms sin sonido). Registros del controlador `es8311` de Espressif que usa el ejemplo `08_ES8311` de Waveshare, escritos aquí con `Wire` (`src/sound.cpp`). Toca **los tonos del tracker** (`src/tones.h`, copiados de `notification_utils.cpp` y `bell_rings.h` de su firmware: arranque, mensaje, estación oída, baliza enviada, cuenta atrás, alarma, batería baja y las campanas APRS) en onda cuadrada, como su zumbador.
+- **Cuándo suena**: mensaje nuevo, emergencia (cada 3 s mientras suena en el tracker), cuenta atrás del SOS (cada segundo), SOS activo, miembro del grupo que entra (tono de mensaje) o sale (tono de cuenta atrás), riesgo de abordaje AIS nuevo y batería propia ≤ 10 %. OK > *Display sound*: tonos del tracker, campanas APRS o apagado, volumen y prueba (Preferences `display/snd`, `display/vol`).
+- **Vibración**: GPIO18, con los avisos importantes (lo usa el firmware de fábrica de Waveshare; la wiki no lo cita).
+- **Botones** (wiki: BOOT y PWR «configurables»): BOOT corto = página siguiente, BOOT largo = OK; PWR corto = calla la alarma si hay una emergencia en pantalla, si no apaga / enciende la pantalla (brillo 0). Mantener PWR unos 6 s apaga la placa (lo hace el AXP2101). Un toque o un aviso importante enciende la pantalla (`src/watch.cpp`).
+
 ## Sin verificar en la placa
 
+- El sonido (ES8311 y amplificador) y si la placa lleva el vibrador del GPIO18.
 - La imagen y el desplazamiento de 22 columnas (si sale corrida o con una franja, cambiar `X_OFF` en `src/board_amoled206.cpp`).
 - El orden de los ejes del táctil (se usa tal cual, como el ejemplo de Waveshare).
 - El indicador de batería del AXP2101 (mismos registros que la 3.5).

@@ -5,6 +5,7 @@
 // Prueba en el PC de los formatos y calculos de la pantalla del tracker (src/tscr_fmt.cpp):
 // g++ -std=c++17 -I src -I lib/plotter_core/src test/test_tscr.cpp src/tscr_fmt.cpp lib/plotter_core/src/{astro,celnav,geo}.cpp -o /tmp/tt && /tmp/tt
 #include "tscr_fmt.h"
+#include "tones.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -15,7 +16,20 @@ int main() {
     using namespace tf;
     EQ(pageTitle(P_MAIN), "MAIN"); EQ(pageTitle(P_WX), "TELEMETRY"); EQ(pageTitle(P_RTTY), "RTTY"); EQ(pageTitle(99), ""); EQ(pageTitle(P_WIND), "WIND"); EQ(pageTitle(P_RADAR), "AIS RADAR");
     CHECK(radarRange(0) == 0.75); CHECK(radarRange(0.7) == 1.5); CHECK(radarRange(2.5) == 3); CHECK(radarRange(100) == 48);
-    EQ(pageTitle(P_APRSRADAR), "APRS RADAR"); CHECK(aprsRange(0) == 1); CHECK(aprsRange(4.6) == 10); CHECK(aprsRange(33) == 50); CHECK(aprsRange(5000) == 1000);
+    EQ(pageTitle(P_APRSRADAR), "APRS RADAR");
+    {   // tonos del tracker
+        using namespace tones;
+        CHECK(durationMs(melody(MESSAGE, false)) == 240);            // 1100 x2 de 100 ms con 20 ms de pausa
+        CHECK(durationMs(melody(ALARM, false)) == 560);
+        CHECK(melody(START, false).count == 8 && melody(START, false).notes[6].hz == 1760);
+        CHECK(melody(MESSAGE, true).notes[6].hz == N_DONG && melody(HEARD, true).count == 4);
+        CHECK(priority(ALARM) < priority(MESSAGE) && priority(MESSAGE) < priority(HEARD));
+        int16_t b[64];
+        squareFill(b, 64, 0, 16000, 1000, 16000, 10000);             // 1000 Hz a 16 kHz: 8 muestras arriba, 8 abajo
+        CHECK(b[0] == 0 && b[10] < 0 && b[20] > 0 && b[33] > 0 && b[40] < 0);
+        squareFill(b, 4, 100, 200, 0, 16000, 10000);
+        CHECK(b[0] == 0 && b[3] == 0);
+    } CHECK(aprsRange(0) == 1); CHECK(aprsRange(4.6) == 10); CHECK(aprsRange(33) == 50); CHECK(aprsRange(5000) == 1000);
     // Maidenhead: Granada (como el tracker), Madrid y el antimeridiano
     EQ(locator(37.191512, -3.936701, 6), "IM87ae"); EQ(locator(37.191512, -3.936701, 8), "IM87ae75");
     EQ(locator(40.4168, -3.7038, 4), "IN80"); EQ(locator(-33.8688, 151.2093, 6), "QF56od"); EQ(locator(91, 0), "");

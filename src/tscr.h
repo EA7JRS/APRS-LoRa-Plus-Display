@@ -41,4 +41,6 @@ void openStation(const std::string& call);   // LAST APRS con esa estacion (vent
 void setSub(int sub);
 void tapPage();                 // arnes del PC: como tocar la pagina
 void okKey();                   // arnes del PC: como pulsar OK
+void keyOk();                   // botones fisicos (AMOLED 2.06): OK y pagina siguiente
+void keyNext();
 }  // namespace tscr

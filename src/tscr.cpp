@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "tscr.h"
+#include "sound.h"
 #include "tscr_draw.h"
 #include "tscr_fmt.h"
 #include "tracker_link.h"
@@ -239,6 +240,7 @@ static void onAct(lv_event_t* e) {
     closeMenu(nullptr);
 }
 static void buildMenu();
+static void soundButton(lv_obj_t* p);
 static void buildThemeMenu();
 static void onThemePick(lv_event_t* e) {
     themeMode = (int)(intptr_t)lv_event_get_user_data(e);
@@ -420,6 +422,36 @@ static void buildGmMenu() {
     static char th[40];
     snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
     menuButton(p, th, true, onThemeMenu, nullptr, col::CYAN);
+    soundButton(p);
+}
+
+// ---- sonido de la pantalla (placas con altavoz): tonos del tracker, campanas APRS o apagado, y volumen
+static const char* soundName(int m) { return m == 0 ? "Off" : m == 2 ? "APRS bells" : "Tracker tones"; }
+static void buildSoundMenu();
+static void onSoundMode(lv_event_t* e) { snd::setMode((int)(intptr_t)lv_event_get_user_data(e)); snd::play(tones::MESSAGE); closeMenu(nullptr); buildSoundMenu(); }
+static void onSoundVol(lv_event_t* e) { snd::setVolume((int)(intptr_t)lv_event_get_user_data(e)); snd::play(tones::MESSAGE); closeMenu(nullptr); buildSoundMenu(); }
+static void onSoundTest(lv_event_t* e) { snd::play((tones::Id)(int)(intptr_t)lv_event_get_user_data(e)); }
+static void onSoundMenu(lv_event_t*) { closeMenu(nullptr); buildSoundMenu(); }
+static void buildSoundMenu() {
+    lv_obj_t* p = menuPanel("DISPLAY SOUND");
+    lv_obj_t* r = rowBox(p);
+    for (int m = 0; m < 3; m++) small(menuButton(r, soundName(m), true, onSoundMode, (void*)(intptr_t)m, snd::mode() == m ? col::AMBER : 0), 3);
+    sectionLabel(p, "VOLUME");
+    lv_obj_t* v = rowBox(p);
+    static const int VOL[] = {25, 50, 75, 100};
+    static const char* const VOLN[] = {"25 %", "50 %", "75 %", "100 %"};
+    for (int i = 0; i < 4; i++) small(menuButton(v, VOLN[i], true, onSoundVol, (void*)(intptr_t)VOL[i], snd::volume() == VOL[i] ? col::AMBER : 0), 4);
+    sectionLabel(p, "TEST");
+    lv_obj_t* t = rowBox(p);
+    static const struct { tones::Id id; const char* n; } T[] = {{tones::MESSAGE, "MESSAGE"}, {tones::HEARD, "HEARD"}, {tones::TX, "TX"},
+                                                                 {tones::COUNTDOWN, "COUNTDOWN"}, {tones::ALARM, "ALARM"}, {tones::LOW_BATTERY, "LOW BATT"}};
+    for (const auto& x : T) small(menuButton(t, x.n, snd::mode() != 0, onSoundTest, (void*)(intptr_t)x.id), 3);
+}
+static void soundButton(lv_obj_t* p) {
+    if (!snd::available()) return;
+    static char b[40];
+    snprintf(b, sizeof b, "Display sound: %s", soundName(snd::mode()));
+    menuButton(p, b, true, onSoundMenu, nullptr, col::CYAN);
 }
 
 static void buildThemeMenu() {
@@ -442,6 +474,7 @@ static void buildMenu() {
     static char th[40];
     snprintf(th, sizeof th, "Display theme: %s", themeName(themeMode));
     menuButton(p, th, true, onThemeMenu, nullptr, col::CYAN);
+    soundButton(p);
 }
 static void rebuildMenuIfLoaded() {
     static bool had = false;
@@ -618,6 +651,8 @@ bool wantsTides() { return on && page == P_CLOCK && sub == 3; }
 static bool manualOn() { return manOn; }
 void tapPage() { lv_obj_send_event(area, LV_EVENT_CLICKED, nullptr); }
 void okKey() { closeMenu(nullptr); onOk(nullptr); }
+void keyOk() { onOk(nullptr); }                                     // boton fisico: como OK (otra vez cierra el menu)
+void keyNext() { if (menu) { closeMenu(nullptr); return; } step(+1); }
 void goPage(int p) { setPage(p); }
 void openStation(const std::string& call) {
     for (size_t i = 0; i < M->heard.size(); i++) if (M->heard[i].call == call) { setLastIndex((int)i); break; }

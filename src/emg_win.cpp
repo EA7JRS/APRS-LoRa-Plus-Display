@@ -41,7 +41,8 @@ bool open() { return win != nullptr; }
 static void drop() { if (win) { lv_obj_delete(win); win = nullptr; } }
 static void forget() { closedEq = M->leds.eq; closedCall = M->leds.ec; closedAt = now(); }   // esa estacion: 10 min sin volver
 static void onClose(lv_event_t*) { drop(); forget(); }
-static void onSilence(lv_event_t*) { trk::send(proto::Cmd("alarm").text("s", "off").str()); }
+void silence() { trk::send(proto::Cmd("alarm").text("s", "off").str()); }
+static void onSilence(lv_event_t*) { silence(); }
 static void onEaiStop(lv_event_t*) { trk::send(proto::Cmd("eai").text("s", "stop").str()); }
 static void onEaiOk(lv_event_t*) { trk::send(proto::Cmd("eai").text("s", "ok").str()); }
 static void onStation(lv_event_t*) {

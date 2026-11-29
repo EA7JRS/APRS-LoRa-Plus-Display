@@ -17,6 +17,8 @@
 #include "tracker_link.h"
 #include "ui.h"
 #include "tscr.h"
+#include "sound.h"
+#include "watch.h"
 #include "tsync.h"
 #include "tides_net.h"
 #include "net.h"
@@ -121,9 +123,16 @@ static void flush(lv_display_t*, const lv_area_t* a, uint8_t* px) {
 
 static void readTouch(lv_indev_t*, lv_indev_data_t* data) {
     static int lx = 0, ly = 0;
-    static bool pressed = false;
+    static bool pressed = false, swallow = false;
     int x, y;
     int r = board::touch(x, y);
+    if (!watch::screenOn()) {                          // pantalla apagada (AMOLED 2.06): el toque solo la enciende
+        if (r == 1) { watch::wake(); swallow = true; }
+        pressed = false;
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
+    if (swallow) { if (r == 0) swallow = false; data->state = LV_INDEV_STATE_RELEASED; return; }
     if (r == 1) { lx = x; ly = y; pressed = true; }
     else if (r == 0) pressed = false;
     data->point.x = lx; data->point.y = ly;
@@ -178,6 +187,8 @@ void setup() {
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, readTouch);
 
+    snd::begin();                                      // altavoz y botones de las placas que los tienen (AMOLED 2.06)
+    watch::begin();
     trk::begin();
     memLog("bluetooth");
 #ifdef UI_RADIO
@@ -305,6 +316,14 @@ void loop() {
 #endif
     static uint32_t t = 0;
     if (millis() - t > 300) { t = millis(); ui::update(); }
+    if (snd::available()) {                            // avisos sonoros con los tonos del tracker
+        static uint32_t ts = 0, tb = 0;
+        static int bat = -1;
+        static bool chg = false;
+        if (!tb || millis() - tb > 30000) { tb = millis(); bat = board::batteryPct(); chg = board::charging(); }
+        if (millis() - ts > 200) { ts = millis(); snd::loop(model, bat, chg); }
+    }
+    watch::loop();
     lv_timer_handler();
     // pila libre de loop() (lo minimo que ha quedado), cada minuto por el puerto serie
     static uint32_t ts = 0;
