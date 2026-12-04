@@ -1,6 +1,8 @@
 # Changelog
 
-## Sin publicar
+## 5.5.4 — 2026-12-04
+
+Mismo número que el tracker, el iGate / digipeater y la caja del rotor. Un solo cambio, en la 7B v2; el resto de placas cambia solo de número.
 
 - **7B v2 · ROTOR > CAT: receptor SDR de la caja.** Con la caja APRS LoRa+ Rotor (Raspberry / Linux) manejando un receptor por SDRconnect, la página gana una fila que solo sale si la caja lo dice: tecla de la **toma de antena** (cada toque pasa a la siguiente; un RSPdx-R2 tiene tres), **RF − / RF +** con el paso de ganancia de RF, y el aviso «Receiver stopped» con el programa que puede tener el SDRplay («Stopped: Navtex may hold it»). `test_extra`: 111 comprobaciones. Sin probar en la placa ni con una caja.
 
