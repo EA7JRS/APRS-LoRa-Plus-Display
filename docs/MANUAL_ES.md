@@ -1,6 +1,6 @@
 # APRS LoRa+ Display — manual de usuario
 
-Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later. Versión **5.5.4**.
+Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later. Versión **5.5.5**.
 
 APRS LoRa+ Display es una pantalla táctil para el tracker **APRS LoRa+**. No lleva radio LoRa ni GPS: se une al tracker por
 Bluetooth LE, enseña lo que oye y lo maneja entero, como la app Android. Con WiFi añade la red del barco, el tiempo de
@@ -145,7 +145,7 @@ La misma forma de manejo que la app Android: pantalla de radio de dos bandas, te
 | **Display** | Brújula, cielo GPS, altitud o reloj (sol y luna) a pantalla completa |
 | **DX cluster** | Spots de un nodo telnet (de serie EA4URE), con filtros de origen, banda y modo, y TUNE al CAT de la caja |
 | **Satellites** | Paso en curso, lista y elección de satélite, con la esfera del rotor |
-| **Rotor box** | Caja APRS LoRa+ Rotor por WiFi (TCP 4534) o BLE: esfera, ir a, mover, parar, aparcar, seguir al tracker o a una estación, CAT con Doppler; con un receptor por SDRconnect en la caja (5.5.4), toma de antena, ganancia de RF y aviso de receptor parado |
+| **Rotor box** | Caja APRS LoRa+ Rotor por WiFi (TCP 4534) o BLE: esfera, ir a, mover, parar, aparcar, seguir al tracker o a una estación, CAT con Doppler; con un receptor por SDRconnect en la caja (5.5.5), toma de antena, ganancia de RF y aviso de receptor parado |
 | **AIS** | Barcos que manda el tracker (modo AIS de la T-TWR) con CPA |
 | **Tracker**, **Sensors**, **Remote**, **Config**, **Firmware** | Lo mismo que en la app: modo, perfiles, sensores, todas las opciones del menú del tracker, su configuración entera y la actualización de su firmware por BLE |
 | **DAPNET** | Avisos DAPNET |
