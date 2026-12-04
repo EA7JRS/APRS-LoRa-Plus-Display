@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+
+- **7B v2 · ROTOR > CAT: receptor SDR de la caja.** Con la caja APRS LoRa+ Rotor (Raspberry / Linux) manejando un receptor por SDRconnect, la página gana una fila que solo sale si la caja lo dice: tecla de la **toma de antena** (cada toque pasa a la siguiente; un RSPdx-R2 tiene tres), **RF − / RF +** con el paso de ganancia de RF, y el aviso «Receiver stopped» con el programa que puede tener el SDRplay («Stopped: Navtex may hold it»). `test_extra`: 111 comprobaciones. Sin probar en la placa ni con una caja.
+
 ## 5.5.3 — 2026-11-29
 
 Versión alineada con el tracker y la app Android 5.5.3 (la 5.5.2 de la Display no se publicó). Para la pantalla del tracker, las tramas de los satélites y el 9600 de la T-TWR hace falta el tracker 5.5.3.

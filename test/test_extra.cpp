@@ -31,6 +31,20 @@ int main() {
     CHECK(rotp::apply(m, R"J({"e":"pos","az":10})J") && !m.pos.att.ok);
     CHECK(rotp::apply(m, R"J({"e":"cat","rig":"IC-9700","l":true,"f":436795000,"m":"FM","tf":145850000,"sp":true,"v":"A","ptt":false,"sm":11,"tn":67.0,"pa":true,"tr":{"en":true,"on":true,"n":"SO-50","dop":-4210}})J"));
     CHECK(m.cat.link && m.cat.f == 436795000u && m.cat.split && m.cat.sm == 11 && m.cat.pttAllowed && m.cat.trackOn && m.cat.dop == -4210 && m.cat.tone > 66);
+    // Receptor SDR de la caja (SDRconnect): en marcha, tomas de antena, ganancia de RF; una emisora no dice nada de esto
+    CHECK(m.cat.run == -1 && m.cat.ants.empty() && !m.cat.lnaOk && rotp::nextAntenna(m.cat).empty());
+    {
+        rotp::Model s;
+        CHECK(rotp::apply(s, R"J({"e":"cat","rig":"SDRconnect","l":true,"f":518000,"m":"USB","run":true,"ants":["Antenna A","Antenna B","Antenna C"],"ant":"Antenna B","lna":3,"lnaR":[0,18],"snr":21.5})J"));
+        CHECK(s.cat.run == 1 && s.cat.ants.size() == 3 && s.cat.ant == "Antenna B" && s.cat.lnaOk && s.cat.lna == 3 && s.cat.lnaMin == 0 && s.cat.lnaMax == 18 && s.cat.hasSnr && s.cat.busy.empty());
+        CHECK(rotp::nextAntenna(s.cat) == "Antenna C");
+        s.cat.ant = "Antenna C"; CHECK(rotp::nextAntenna(s.cat) == "Antenna A");      // da la vuelta
+        s.cat.ant = "otra"; CHECK(rotp::nextAntenna(s.cat) == "Antenna A");
+        CHECK(rotp::apply(s, R"J({"e":"cat","rig":"SDRconnect","l":true,"run":false,"busy":"Navtex","lna":3})J"));
+        CHECK(s.cat.run == 0 && s.cat.busy == "Navtex" && s.cat.ants.empty() && !s.cat.lnaOk);
+        CHECK(rotp::catSetText("ant", "Antenna C") == "{\"c\":\"catset\",\"ant\":\"Antenna C\"}\n");
+        CHECK(rotp::catSetInt("lna", 4) == "{\"c\":\"catset\",\"lna\":4}\n");
+    }
     CHECK(rotp::sLabel(11) == "S9+20" && rotp::sLabel(7) == "S7" && rotp::sLabel(-1) == "S-");
     CHECK(rotp::apply(m, R"J({"e":"raw","az":2105,"el":1460,"unit":"mV"})J") && m.raw.az == 2105 && m.raw.unit == "mV");
     CHECK(rotp::apply(m, R"J({"e":"err","c":"auth","m":"bad pin"})J") && m.authFailed && !m.authOk);
