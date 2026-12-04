@@ -79,6 +79,7 @@ void catDopplerStep() {
 // ------------------------------------------------------------------ pantalla
 static Compass* rComp;
 static lv_obj_t *rState, *rAz, *rEl, *rFault, *rWind, *rTabs[4], *rPages[4], *rAzF, *rElF, *rFollowC[4], *rFollowCall, *rFollowInfo, *rStepL;
+static lv_obj_t *rRxRow, *rAnt, *rLnaDn, *rLnaL, *rLnaUp, *rRxNote;
 static lv_obj_t *rCatF, *rCatInfo, *rModeC[6], *rVfoA, *rVfoB, *rSplit, *rPtt, *rDop, *rLinkC[3], *rHost, *rBle, *rPin;
 static SMeter rSm;
 static Rows rInfo, rRaw;
@@ -131,6 +132,13 @@ static void onCatFreq(lv_event_t*) {
 static const char* MODES[6] = {"USB", "LSB", "CW", "FM", "AM", "PKTUSB"};
 static void onCatMode(lv_event_t* e) { rsend(rotp::catSetText("m", MODES[(int)(intptr_t)lv_event_get_user_data(e)])); }
 static void onVfo(lv_event_t* e) { rsend(rotp::catSetText("vfo", (const char*)lv_event_get_user_data(e))); }
+// Receptor SDR de la caja: toma de antena (cada toque, la siguiente) y paso de ganancia de RF
+static void onAnt(lv_event_t*) { std::string n = rotp::nextAntenna(RM.cat); if (!n.empty()) rsend(rotp::catSetText("ant", n)); }
+static void onLna(lv_event_t* e) {
+    const rotp::Cat& c = RM.cat;
+    int n = c.lna + (int)(intptr_t)lv_event_get_user_data(e);
+    if (c.lnaOk && n >= c.lnaMin && n <= c.lnaMax) rsend(rotp::catSetInt("lna", n));
+}
 static void onSplit(lv_event_t*) { rsend(rotp::catSetFlag("split", !RM.cat.split)); }
 static void onPtt(lv_event_t* e) {
     lv_event_code_t c = lv_event_get_code(e);
@@ -250,6 +258,12 @@ static void buildRotor(lv_obj_t* root) {
     button(c2, "\xE2\x80\xBA\xE2\x80\xBA", onCatStep, (void*)(intptr_t)10, 70, 50);
     lv_obj_t* c3 = row(rPages[2], 6);
     for (int i = 0; i < 6; i++) rModeC[i] = chip(c3, MODES[i], false, onCatMode, (void*)(intptr_t)i, 42);
+    rRxRow = row(rPages[2], 8);
+    rAnt = chip(rRxRow, "ANT", false, onAnt, nullptr, 42);
+    rLnaDn = chip(rRxRow, "RF -", false, onLna, (void*)(intptr_t)-1, 42);
+    rLnaL = text(rRxRow, "", &app_mono_20, P->text);
+    rLnaUp = chip(rRxRow, "RF +", false, onLna, (void*)(intptr_t)1, 42);
+    rRxNote = text(rRxRow, "", &app_text_20, P->amber);
     lv_obj_t* c4 = row(rPages[2], 8);
     rVfoA = chip(c4, "VFO A", false, onVfo, (void*)"A", 42);
     rVfoB = chip(c4, "VFO B", false, onVfo, (void*)"B", 42);
@@ -329,6 +343,16 @@ static void refreshRotor() {
                      c.trackOn ? (" \xC2\xB7 Doppler " + c.trackName + " " + std::to_string(c.dop) + " Hz").c_str() : "");
             rSm.set(c.sm >= 0 ? &r : nullptr, b);
         } else { setText(rCatInfo, on && RM.info.ok && !RM.info.cat ? "No CAT in the box" : on ? "Radio not answering" : "-"); rSm.set(nullptr, ""); }
+        {
+            // Solo sale lo que la caja dice tener
+            bool live = on && c.ok && c.link;
+            bool ant = live && !c.ants.empty(), lna = live && c.lnaOk, stopped = live && c.run == 0;
+            show(rRxRow, ant || lna || stopped);
+            show(rAnt, ant); show(rLnaDn, lna); show(rLnaL, lna); show(rLnaUp, lna); show(rRxNote, stopped);
+            if (ant) setText(lv_obj_get_child(rAnt, 0), (c.ant.empty() ? std::string("ANT") : c.ant).c_str());
+            if (lna) { snprintf(b, sizeof b, "RF %d", c.lna); setText(rLnaL, b); }
+            if (stopped) setText(rRxNote, c.busy.empty() ? "Receiver stopped" : ("Stopped: " + c.busy + " may hold it").c_str());
+        }
         for (int i = 0; i < 6; i++) chipSet(rModeC[i], c.mode == MODES[i]);
         chipSet(rVfoA, c.vfo == "A"); chipSet(rVfoB, c.vfo == "B"); chipSet(rSplit, c.split, P->amber); chipSet(rDop, cfg::get().catDoppler, P->green);
         show(rPtt, c.pttAllowed);

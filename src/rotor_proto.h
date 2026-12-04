@@ -36,7 +36,18 @@ struct Cat {
     uint32_t f = 0, tf = 0;
     int sm = -1, dop = 0;
     float tone = 0;
+    // Receptor SDR de la caja (SDRconnect, Raspberry / Linux): -1 no lo dice, 0 parado, 1 en marcha;
+    // parado, el programa que dice tener el SDRplay; tomas de antena y la elegida; paso de ganancia de RF.
+    int run = -1;
+    std::string busy, ant;
+    std::vector<std::string> ants;
+    bool lnaOk = false;
+    int lna = 0, lnaMin = 0, lnaMax = 0;
+    float snr = 0;
+    bool hasSnr = false;
 };
+/** La toma de antena que sigue a la elegida (da la vuelta); "" si no hay. */
+std::string nextAntenna(const Cat& c);
 struct Raw { bool ok = false, link = false, hasAz = false, hasEl = false; int az = 0, el = 0; std::string unit; };
 
 struct Model {
@@ -60,6 +71,7 @@ std::string sub(int ms);
 std::string goTo(float az, float el, bool withEl);
 std::string move(const char* dir);                                  // cw ccw up down
 std::string catSet(const char* key, double v);                      // f txf tone
+std::string catSetInt(const char* k, int v);
 std::string catSetText(const char* key, const std::string& v);      // m vfo
 std::string catSetFlag(const char* key, bool v);                    // split ptt
 std::string catTrack(bool on, const std::string& name, uint32_t dl, uint32_t ul, double rr);

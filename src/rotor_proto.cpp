@@ -9,6 +9,12 @@
 namespace rotp {
 
 static std::string S(JsonVariantConst v, const char* d = "") { const char* s = v | (const char*)nullptr; return s ? s : d; }
+// Texto de la caja que acaba en pantalla: imprimible (ASCII) y corto
+static std::string clean(const std::string& s, size_t max) {
+    std::string o;
+    for (char ch : s) if (ch >= ' ' && ch < 0x7f && o.size() < max) o += ch;
+    return o;
+}
 static std::string line(JsonDocument& d) { std::string s; serializeJson(d, s); s += '\n'; return s; }
 
 bool apply(Model& m, const char* text) {
@@ -51,6 +57,15 @@ bool apply(Model& m, const char* text) {
         c.ok = true; c.rig = S(d["rig"]); c.link = d["l"] | false; c.f = d["f"] | 0u; c.mode = S(d["m"]); c.tf = d["tf"] | 0u; c.split = d["sp"] | false;
         c.vfo = S(d["v"], "A"); c.ptt = d["ptt"] | false; c.sm = d["sm"] | -1; c.tone = d["tn"] | 0.0f; c.pttAllowed = d["pa"] | false;
         c.trackEn = d["tr"]["en"] | false; c.trackOn = d["tr"]["on"] | false; c.trackName = S(d["tr"]["n"]); c.dop = d["tr"]["dop"] | 0;
+        c.run = d["run"].is<bool>() ? (d["run"].as<bool>() ? 1 : 0) : -1;
+        c.busy = c.run == 0 ? clean(S(d["busy"]), 40) : "";
+        c.ants.clear();
+        for (JsonVariantConst a : d["ants"].as<JsonArrayConst>()) { std::string n = clean(S(a), 24); if (!n.empty() && c.ants.size() < 8) c.ants.push_back(n); }
+        c.ant = clean(S(d["ant"]), 24);
+        JsonArrayConst lr = d["lnaR"].as<JsonArrayConst>();
+        c.lnaOk = lr.size() == 2 && d["lna"].is<int>() && lr[0].is<int>() && lr[1].is<int>() && lr[0].as<int>() < lr[1].as<int>();
+        c.lna = c.lnaOk ? d["lna"].as<int>() : 0; c.lnaMin = c.lnaOk ? lr[0].as<int>() : 0; c.lnaMax = c.lnaOk ? lr[1].as<int>() : 0;
+        c.hasSnr = d["snr"].is<float>(); c.snr = d["snr"] | 0.0f;
     } else if (!strcmp(e, "raw")) {
         Raw& r = m.raw;
         r.ok = true; r.link = d["link"] | false; r.hasAz = !d["az"].isNull(); r.hasEl = !d["el"].isNull(); r.az = d["az"] | 0; r.el = d["el"] | 0; r.unit = S(d["unit"]);
@@ -83,7 +98,13 @@ std::string goTo(float az, float el, bool withEl) {
     JsonDocument d; d["c"] = "pos"; d["az"] = (int)(az * 10 + (az >= 0 ? 0.5f : -0.5f)) / 10.0; if (withEl) d["el"] = (int)(el * 10 + 0.5f) / 10.0; return line(d);
 }
 std::string move(const char* dir) { JsonDocument d; d["c"] = "move"; d["d"] = dir; return line(d); }
+std::string nextAntenna(const Cat& c) {
+    if (c.ants.empty()) return "";
+    for (size_t i = 0; i < c.ants.size(); i++) if (c.ants[i] == c.ant) return c.ants[(i + 1) % c.ants.size()];
+    return c.ants[0];
+}
 std::string catSet(const char* k, double v) { JsonDocument d; d["c"] = "catset"; d[k] = v; return line(d); }
+std::string catSetInt(const char* k, int v) { JsonDocument d; d["c"] = "catset"; d[k] = v; return line(d); }
 std::string catSetText(const char* k, const std::string& v) { JsonDocument d; d["c"] = "catset"; d[k] = v; return line(d); }
 std::string catSetFlag(const char* k, bool v) { JsonDocument d; d["c"] = "catset"; d[k] = v; return line(d); }
 std::string catTrack(bool on, const std::string& name, uint32_t dl, uint32_t ul, double rr) {
