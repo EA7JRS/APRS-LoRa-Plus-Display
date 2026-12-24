@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "tscr_fmt.h"
+#include "locator.h"
 #include "astro.h"
 #include <cmath>
 #include <cstdio>
@@ -34,21 +35,8 @@ double radarRange(double nm) {
 
 std::string locator(double lat, double lon, int chars) {
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return "";
-    double x = lon + 180.0, y = lat + 90.0;
-    if (x >= 360.0) x = 359.9999999;
-    if (y >= 180.0) y = 179.9999999;
-    char b[12];
-    int n = 0;
-    b[n++] = (char)('A' + (int)(x / 20)); b[n++] = (char)('A' + (int)(y / 10));
-    x = std::fmod(x, 20.0); y = std::fmod(y, 10.0);
-    b[n++] = (char)('0' + (int)(x / 2)); b[n++] = (char)('0' + (int)y);
-    x = std::fmod(x, 2.0) * 12.0; y = std::fmod(y, 1.0) * 24.0;          // subcuadros de 5' x 2,5'
-    if (chars >= 6) { b[n++] = (char)('a' + (int)x); b[n++] = (char)('a' + (int)y); }
-    x = std::fmod(x, 1.0) * 10.0; y = std::fmod(y, 1.0) * 10.0;
-    if (chars >= 8) { b[n++] = (char)('0' + (int)x); b[n++] = (char)('0' + (int)y); }
-    x = std::fmod(x, 1.0) * 24.0; y = std::fmod(y, 1.0) * 24.0;
-    if (chars >= 10) { b[n++] = (char)('a' + (int)x); b[n++] = (char)('a' + (int)y); }
-    b[n] = 0;
+    char b[11];
+    Locator::format(lat, lon, chars >= 10 ? 10 : chars >= 8 ? 8 : chars >= 6 ? 6 : 4, b);
     return b;
 }
 

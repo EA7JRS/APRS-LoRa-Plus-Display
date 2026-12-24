@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "protocol.h"
+#include "locator.h"
 #include <ArduinoJson.h>
 #include <cmath>
 #include <cstdio>
@@ -552,15 +553,8 @@ std::string mhz(uint32_t hz) { char b[16]; snprintf(b, sizeof b, "%u.%03u", (uns
 std::string subKhz(uint32_t hz) { char b[8]; snprintf(b, sizeof b, "%03u", (unsigned)(hz % 1000u)); return b; }
 
 std::string locator(double lat, double lon) {
-    double lo = lon + 180.0, la = lat + 90.0;
-    if (lo < 0) lo = 0;
-    if (lo >= 360) lo = 359.9999;
-    if (la < 0) la = 0;
-    if (la >= 180) la = 179.9999;
-    char b[7];
-    b[0] = (char)('A' + (int)(lo / 20)); b[1] = (char)('A' + (int)(la / 10));
-    b[2] = (char)('0' + (int)fmod(lo / 2, 10)); b[3] = (char)('0' + (int)fmod(la, 10));
-    b[4] = (char)('a' + (int)fmod(lo * 12, 24)); b[5] = (char)('a' + (int)fmod(la * 24, 24)); b[6] = 0;
+    char b[11];
+    Locator::format(lat, lon, 6, b);
     return b;
 }
 
