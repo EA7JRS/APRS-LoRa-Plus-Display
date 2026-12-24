@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+
+- **Localizador (Maidenhead)**: en 180° E exactos salía `RJ90xa`; ahora `AJ00aa`, como piden los casos obligatorios de la IARU (VHF Handbook, 20.2.7). Las dos funciones de la Display usan ya un solo cálculo (`src/locator.h`), el mismo del tracker, con los vectores de `aprs-core` (`test/locator.csv`). Probado en el PC; sin probar en placa.
+
 ## 5.5.5 — 2026-12-04
 
 Mismo número que el tracker, el iGate / digipeater, la caja del rotor y la app Android (la 5.5.4 de la Display no se publicó). Un solo cambio, en la 7B v2; el resto de placas cambia solo de número.

@@ -144,6 +144,21 @@ int main() {
     CHECK(proto::mhz(433775000) == "433.775" && proto::subKhz(433775250) == "250");
     CHECK(proto::locator(37.3891, -5.9845) == "IM77aj");
     CHECK(proto::locator(48.1467, 11.6083) == "JN58td");
+    {   // localizador: casos obligatorios de la IARU, vectores de aprs-core
+        FILE* f = fopen("test/locator.csv", "r");
+        int rows = 0;
+        char line[256];
+        while (f && fgets(line, sizeof line, f)) {
+            char want[8];
+            double lat, lon;
+            if (line[0] == '#' || sscanf(line, "%*[^,],%lf,%lf,%6s", &lat, &lon, want) != 3) continue;
+            for (int i = 4; i < 6; i++) want[i] = (char)(want[i] | 0x20);
+            CHECK(proto::locator(lat, lon) == want);
+            rows++;
+        }
+        if (f) fclose(f);
+        CHECK(rows == 9);
+    }
     CHECK(proto::distanceKm(40, -3, 41, -3) > 110 && proto::distanceKm(40, -3, 41, -3) < 112);
     { double b = proto::bearingDeg(40, -3, 40, -2); CHECK(b > 89 && b < 91); }
     CHECK(!strcmp(proto::cardinal16(0), "N") && !strcmp(proto::cardinal16(350), "N") && !strcmp(proto::cardinal16(225), "SW"));

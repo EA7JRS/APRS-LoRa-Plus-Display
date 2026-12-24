@@ -33,6 +33,21 @@ int main() {
     // Maidenhead: Granada (como el tracker), Madrid y el antimeridiano
     EQ(locator(37.191512, -3.936701, 6), "IM87ae"); EQ(locator(37.191512, -3.936701, 8), "IM87ae75");
     EQ(locator(40.4168, -3.7038, 4), "IN80"); EQ(locator(-33.8688, 151.2093, 6), "QF56od"); EQ(locator(91, 0), "");
+    {   // localizador: casos obligatorios de la IARU, vectores de aprs-core
+        FILE* f = fopen("test/locator.csv", "r");
+        int rows = 0;
+        char line[256];
+        while (f && fgets(line, sizeof line, f)) {
+            char want[8];
+            double lat, lon;
+            if (line[0] == '#' || sscanf(line, "%*[^,],%lf,%lf,%6s", &lat, &lon, want) != 3) continue;
+            for (int i = 4; i < 6; i++) want[i] = (char)(want[i] | 0x20);
+            CHECK(tf::locator(lat, lon > 180 ? lon - 360 : lon, 6) == want);
+            rows++;
+        }
+        if (f) fclose(f);
+        CHECK(rows == 9);
+    }
     EQ(cardinal16(0), "N"); EQ(cardinal16(118), "ESE"); EQ(cardinal16(349), "N"); EQ(cardinal16(-10), "N"); EQ(cardinal16(200), "SSW");
     CHECK(std::fabs(wrap180(350) + 10) < 1e-9 && std::fabs(wrap360(-30) - 330) < 1e-9);
     EQ(age(42), "42s"); EQ(age(300), "5m"); EQ(age(7200), "2h"); EQ(age(200000), "2d"); EQ(age(-1), "-");
